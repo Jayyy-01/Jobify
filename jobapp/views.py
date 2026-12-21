@@ -1,12 +1,28 @@
 
-from django.shortcuts import render, redirect, get_object_or_404
-from django.http import HttpResponse
-from django.contrib import messages
-from django.views.decorators.http import require_POST
-from django.db.models import Q
-from django.utils import timezone
 from datetime import date
-from .models import Job, Customer
+from django.contrib import messages
+from django.contrib.auth.hashers import make_password, check_password
+from django.db.models import Q
+from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from .models import Job, Customer, SavedJob, JobApplication
+from .chatbot import search_arbeitnow_jobs
+from django.http import JsonResponse
+from django.utils.html import strip_tags
+
+
+# ==========================================
+# HELPER: GET SIGNED-IN CUSTOMER
+# ==========================================
+
+def get_logged_customer(request):
+    customer_id = request.session.get('customer_id')
+
+    if not customer_id:
+        return None
+
+    return Customer.objects.filter(id=customer_id).first()
 
 
 # ==========================================
@@ -28,24 +44,38 @@ def open_signup(request):
 def signup(request):
     if request.method == 'POST':
 
-        username = request.POST.get('name')
+        username = (
+            request.POST.get('name')
+            or request.POST.get('username')
+        )
+
         password = request.POST.get('password')
-        email = request.POST.get('email_field')
-        mobile = request.POST.get('phone')
+        email = request.POST.get('email')
+        mobile = request.POST.get('mobile')
         address = request.POST.get('address')
 
+        if not all([username, password, email, mobile, address]):
+            messages.error(request, 'Please fill in all fields.')
+            return redirect('open_signup')
+
         if Customer.objects.filter(username=username).exists():
-            return HttpResponse("Duplicate username!")
+            messages.error(request, 'Username already exists.')
+            return redirect('open_signup')
 
         Customer.objects.create(
             username=username,
-            password=password,
+            password=make_password(password),
             email=email,
             mobile=mobile,
             address=address
         )
 
-        return HttpResponse("Signup Successful!")
+        messages.success(
+            request,
+            'Registration successful! Please sign in.'
+        )
+
+        return redirect('open_signin')
 
     return redirect('open_signup')
 
@@ -58,9 +88,7 @@ def open_signin(request):
     return render(request, 'jobapp/signin.html')
 
 
-
 def signin(request):
-
     if request.method == 'POST':
 
         username = request.POST.get('name')
@@ -69,8 +97,9 @@ def signin(request):
         try:
             customer = Customer.objects.get(username=username)
 
-            if customer.password != password:
-                return HttpResponse("Invalid password!")
+            if not check_password(password, customer.password):
+                messages.error(request, 'Invalid password.')
+                return redirect('open_signin')
 
             request.session['customer_id'] = customer.id
             request.session['username'] = customer.username
@@ -78,14 +107,16 @@ def signin(request):
             if username.lower() == 'admin':
                 return redirect('admin_home')
 
-            else:
-                return redirect('jobseeker_home')
+            return redirect('jobseeker_home')
 
         except Customer.DoesNotExist:
-            return HttpResponse("Please signup before Signin...")
+            messages.error(
+                request,
+                'Please sign up before signing in.'
+            )
+            return redirect('open_signup')
 
     return redirect('open_signin')
-
 
 
 # ==========================================
@@ -93,27 +124,92 @@ def signin(request):
 # ==========================================
 
 def admin_home(request):
+    if not request.session.get('customer_id'):
+        return redirect('open_signin')
+
+    customer = get_logged_customer(request)
+
+    if not customer or customer.username != 'admin':
+        return redirect('open_signin')
+
     return render(request, 'jobapp/admin_home.html')
 
+def open_applications(request):
+    if not request.session.get('customer_id'):
+        return redirect('open_signin')
 
-# def jobseeker_home(request):
-#     job = Job.objects.all().order_by('-id')
-#     username = request.session.get('username')
-#     return render(request, 'jobapp/jobseeker_home.html', {'job': job,'today': date.today(), 'username': username})
+    customer = get_logged_customer(request)
 
-# def jobseeker_home(request):
-#     jobs = Job.objects.all().order_by('-id')
-#     username = request.session.get('username')
-#     return render(request, 'jobapp/jobseeker_home.html', {'jobs': jobs, 'today': date.today(), 'username': username})
+    if not customer or customer.username != 'admin':
+        return redirect('open_signin')
+
+    applications = JobApplication.objects.select_related(
+        'customer', 'job'
+    ).order_by('-applied_at')
+
+    return render(
+        request,
+        'jobapp/open_applications.html',
+        {'applications': applications}
+    )
+
 
 def jobseeker_home(request):
     jobs = Job.objects.all().order_by('-id')
-    username = request.session.get('username')
+
+    search = request.GET.get('search', '').strip()
+    location = request.GET.get('location', '').strip()
+    skills = request.GET.get('skills', '').strip()
+    experience = request.GET.get('experience', '').strip()
+    employment_type = request.GET.get('employment_type', '').strip()
+
+    if search:
+        jobs = jobs.filter(
+            Q(job_title__icontains=search) |
+            Q(company_name__icontains=search) |
+            Q(job_role__icontains=search)
+        )
+
+    if location:
+        jobs = jobs.filter(
+            job_location__icontains=location
+        )
+
+    if skills:
+        jobs = jobs.filter(
+            required_skills__icontains=skills
+        )
+
+    if experience:
+        jobs = jobs.filter(
+            experienced_required__icontains=experience
+        )
+
+    if employment_type:
+        jobs = jobs.filter(
+            employement_type=employment_type
+        )
+
+    customer = get_logged_customer(request)
+
+    saved_job_ids = []
+
+    if customer:
+        saved_job_ids = list(
+            SavedJob.objects.filter(customer=customer)
+            .values_list('job_id', flat=True)
+        )
 
     return render(request, 'jobapp/jobseeker_home.html', {
         'jobs': jobs,
+        'username': request.session.get('username'),
+        'saved_job_ids': saved_job_ids,
         'today': date.today(),
-        'username': username
+        'search': search,
+        'location': location,
+        'skills': skills,
+        'experience': experience,
+        'employment_type': employment_type
     })
 
 
@@ -131,44 +227,29 @@ def open_add_job(request):
 
 
 def add_job(request):
-
     if request.method == 'POST':
 
-        job_title = request.POST.get('job_title')
-        company_name = request.POST.get('company_name')
-        job_role = request.POST.get('job_role')
-        employement_type = request.POST.get('employement_type')
-        experienced_required = request.POST.get('experienced_required')
-        job_location = request.POST.get('job_location')
-        salary = request.POST.get('salary')
-        no_of_openings = request.POST.get('no_of_openings')
-        application_deadline = request.POST.get('application_deadline')
-        job_status = request.POST.get('job_status')
-        required_skills = request.POST.get('required_skills')
-        apply_link = request.POST.get('apply_link')
-        company_logo = request.POST.get('company_logo') or ''
-        job_description = request.POST.get('job_description')
+        customer = get_logged_customer(request)
 
-        # Multiple jobs can belong to the same company.
         Job.objects.create(
-            job_title=job_title,
-            company_name=company_name,
-            job_role=job_role,
-            employement_type=employement_type,
-            experienced_required=experienced_required,
-            job_location=job_location,
-            salary=salary,
-            no_of_openings=no_of_openings,
-            application_deadline=application_deadline,
-            job_status=job_status,
-            required_skills=required_skills,
-            apply_link=apply_link,
-            company_logo=company_logo,
-            job_description=job_description
+            job_title=request.POST.get('job_title'),
+            company_name=request.POST.get('company_name'),
+            job_role=request.POST.get('job_role'),
+            employement_type=request.POST.get('employement_type'),
+            experienced_required=request.POST.get('experienced_required'),
+            job_location=request.POST.get('job_location'),
+            salary=request.POST.get('salary'),
+            no_of_openings=request.POST.get('no_of_openings'),
+            application_deadline=request.POST.get('application_deadline'),
+            job_status=request.POST.get('job_status'),
+            required_skills=request.POST.get('required_skills'),
+            apply_link=request.POST.get('apply_link'),
+            company_logo=request.POST.get('company_logo') or '',
+            job_description=request.POST.get('job_description'),
+            customer=customer
         )
 
         messages.success(request, 'Job added successfully!')
-
         return redirect('show_job')
 
     return render(request, 'jobapp/add_job.html')
@@ -179,10 +260,9 @@ def add_job(request):
 # ==========================================
 
 def check_job_active(job):
-
     today = timezone.localdate()
 
-    if str(job.job_status).lower() != 'active':
+    if str(job.job_status).strip().lower() != 'active':
         return False
 
     if job.application_deadline and job.application_deadline < today:
@@ -196,32 +276,26 @@ def check_job_active(job):
 # ==========================================
 
 def show_job(request):
-
     jobs = Job.objects.all().order_by('-id')
 
-    return render(
-        request,
-        'jobapp/show_job.html',
-        {'jobs': jobs}
-    )
+    return render(request, 'jobapp/show_job.html', {
+        'jobs': jobs
+    })
+
 
 # ==========================================
 # UPDATE JOB
 # ==========================================
 
 def open_update_job(request, job_id):
-
     job = get_object_or_404(Job, id=job_id)
 
-    return render(
-        request,
-        'jobapp/update_job.html',
-        {'job': job}
-    )
+    return render(request, 'jobapp/update_job.html', {
+        'job': job
+    })
 
 
 def update_job(request, job_id):
-
     job = get_object_or_404(Job, id=job_id)
 
     if request.method == 'POST':
@@ -244,14 +318,11 @@ def update_job(request, job_id):
         job.save()
 
         messages.success(request, 'Job updated successfully!')
-
         return redirect('show_job')
 
-    return render(
-        request,
-        'jobapp/update_job.html',
-        {'job': job}
-    )
+    return render(request, 'jobapp/update_job.html', {
+        'job': job
+    })
 
 
 # ==========================================
@@ -259,23 +330,18 @@ def update_job(request, job_id):
 # ==========================================
 
 def open_delete_job(request, job_id):
-
     job = get_object_or_404(Job, id=job_id)
 
-    return render(
-        request,
-        'jobapp/delete_job.html',
-        {'job': job}
-    )
+    return render(request, 'jobapp/delete_job.html', {
+        'job': job
+    })
 
 
 # ==========================================
 # COMPANY-WISE JOB MANAGEMENT
 # ==========================================
 
-
 def manage_company_jobs(request, job_id):
-
     selected_job = get_object_or_404(Job, id=job_id)
     company_name = selected_job.company_name
 
@@ -290,7 +356,6 @@ def manage_company_jobs(request, job_id):
 
     jobs = all_company_jobs
 
-    # Search
     if search_query:
         jobs = jobs.filter(
             Q(job_title__icontains=search_query) |
@@ -299,7 +364,6 @@ def manage_company_jobs(request, job_id):
             Q(required_skills__icontains=search_query)
         )
 
-    # Calculate statistics
     active_jobs = 0
     inactive_jobs = 0
 
@@ -309,11 +373,9 @@ def manage_company_jobs(request, job_id):
         else:
             inactive_jobs += 1
 
-    # Filter jobs
     filtered_jobs = []
 
     for job in jobs:
-
         job_active = check_job_active(job)
 
         if status_filter == 'active' and not job_active:
@@ -352,33 +414,25 @@ def manage_company_jobs(request, job_id):
 
 @require_POST
 def toggle_job_status(request, job_id):
-
     job = get_object_or_404(Job, id=job_id)
 
     if check_job_active(job):
-
-        job.job_status = 'Inactive'
+        job.job_status = 'INACTIVE'
 
     else:
-
         today = timezone.localdate()
 
-        if (
-            job.application_deadline
-            and job.application_deadline < today
-        ):
-
+        if job.application_deadline and job.application_deadline < today:
             messages.error(
                 request,
                 'Cannot activate this job because its deadline has expired.'
             )
-
             return redirect(
-                'jobapp/manage_company_jobs',
+                'manage_company_jobs',
                 job_id=job.id
             )
 
-        job.job_status = 'Active'
+        job.job_status = 'ACTIVE'
 
     job.save(update_fields=['job_status'])
 
@@ -388,7 +442,7 @@ def toggle_job_status(request, job_id):
     )
 
     return redirect(
-        'jobapp/manage_company_jobs',
+        'manage_company_jobs',
         job_id=job.id
     )
 
@@ -399,80 +453,41 @@ def toggle_job_status(request, job_id):
 
 @require_POST
 def delete_job(request, job_id):
-
     job = get_object_or_404(Job, id=job_id)
-
     company_name = job.company_name
 
-    # Delete selected job
     job.delete()
 
-    # Check whether the company has other jobs
     remaining_job = Job.objects.filter(
         company_name__iexact=company_name
     ).first()
 
-    messages.success(
-        request,
-        'Job deleted successfully!'
-    )
+    messages.success(request, 'Job deleted successfully!')
 
     if remaining_job:
-
         return redirect(
-            'jobapp/manage_company_jobs',
+            'manage_company_jobs',
             job_id=remaining_job.id
         )
 
     return redirect('show_job')
 
 
-def open_view_job(request, job_id):
-    job = get_object_or_404(Job, id=job_id)
-    return render(request, 'jobapp/view_job.html', {'job': job})
-
-
-def open_save_job(request, job_id):
-    customer_id = request.session.get('customer_id')
-
-    if not customer_id:
-        messages.error(request, 'Please sign in first.')
-        return redirect('open_signin')
-
-    saved_jobs = request.session.get('saved_jobs', [])
-
-    if job_id not in saved_jobs:
-        saved_jobs.append(job_id)
-        request.session['saved_jobs'] = saved_jobs
-        messages.success(request, 'Job saved successfully!')
-    else:
-        messages.info(request, 'You have already saved this job.')
-
-    return redirect('jobseeker_home')
-
-
-def open_apply_job(request, job_id):
-    job = get_object_or_404(Job, id=job_id)
-
-    if not request.session.get('customer_id'):
-        messages.error(request, 'Please sign in first.')
-        return redirect('open_signin')
-
-    if not job.is_active:
-        messages.error(request, 'This job is no longer accepting applications.')
-        return redirect('jobseeker_home')
-
-    if job.apply_link:
-        return redirect(job.apply_link)
-
-    messages.warning(request, 'No application link is available.')
-    return redirect('jobseeker_home')
+# ==========================================
+# VIEW JOB DETAILS
+# ==========================================
 
 def open_view_job(request, job_id):
     job = get_object_or_404(Job, id=job_id)
+    customer = get_logged_customer(request)
 
-    saved_jobs = request.session.get('saved_jobs', [])
-    is_saved = job.id in saved_jobs
+    is_saved = False
+
+    if customer:
+        is_saved = SavedJob.objects.filter(
+            customer=customer,
+            job=job
+        ).exists()
 
     return render(request, 'jobapp/job_details.html', {
         'job': job,
@@ -480,50 +495,114 @@ def open_view_job(request, job_id):
     })
 
 
-def open_save_job(request, job_id):
-    job = get_object_or_404(Job, id=job_id)
+# ==========================================
+# SAVE JOB
+# ==========================================
 
-    if not request.session.get('customer_id'):
+def open_save_job(request, job_id):
+    customer = get_logged_customer(request)
+
+    if not customer:
         messages.error(request, 'Please sign in first.')
         return redirect('open_signin')
 
-    saved_jobs = request.session.get('saved_jobs', [])
+    job = get_object_or_404(Job, id=job_id)
 
-    if job.id not in saved_jobs:
-        saved_jobs.append(job.id)
-        request.session['saved_jobs'] = saved_jobs
+    saved_job, created = SavedJob.objects.get_or_create(
+        customer=customer,
+        job=job
+    )
+
+    if created:
         messages.success(request, 'Job saved successfully!')
     else:
-        messages.info(request, 'This job is already saved.')
+        messages.info(request, 'You have already saved this job.')
 
     return redirect('open_view_job', job_id=job.id)
 
+
+# ==========================================
+# REMOVE SAVED JOB
+# ==========================================
 
 def remove_saved_job(request, job_id):
-    job = get_object_or_404(Job, id=job_id)
+    customer = get_logged_customer(request)
 
-    saved_jobs = request.session.get('saved_jobs', [])
-
-    if job.id in saved_jobs:
-        saved_jobs.remove(job.id)
-        request.session['saved_jobs'] = saved_jobs
-        messages.success(request, 'Job removed from saved jobs.')
-    else:
-        messages.info(request, 'This job is not in your saved jobs.')
-
-    return redirect('open_view_job', job_id=job.id)
-
-
-def open_apply_job(request, job_id):
-    job = get_object_or_404(Job, id=job_id)
-
-    if not request.session.get('customer_id'):
+    if not customer:
         messages.error(request, 'Please sign in first.')
         return redirect('open_signin')
 
-    if not job.is_active:
-        messages.error(request, 'This job is no longer accepting applications.')
+    job = get_object_or_404(Job, id=job_id)
+
+    SavedJob.objects.filter(
+        customer=customer,
+        job=job
+    ).delete()
+
+    messages.success(request, 'Job removed from saved jobs.')
+
+    return redirect('open_saved_jobs')
+
+
+# ==========================================
+# VIEW SAVED JOBS
+# ==========================================
+
+def open_saved_jobs(request):
+    customer = get_logged_customer(request)
+
+    if not customer:
+        messages.error(request, 'Please sign in first.')
+        return redirect('open_signin')
+
+    saved_jobs = SavedJob.objects.filter(
+        customer=customer
+    ).select_related('job').order_by('-saved_at')
+
+    jobs = [saved_job.job for saved_job in saved_jobs]
+
+    return render(request, 'jobapp/saved_jobs.html', {
+        'saved_jobs': saved_jobs,
+        'jobs': jobs,
+        'username': customer.username
+    })
+
+
+# ==========================================
+# APPLY FOR JOB
+# ==========================================
+
+def open_apply_job(request, job_id):
+    customer = get_logged_customer(request)
+
+    if not customer:
+        messages.error(request, 'Please sign in first.')
+        return redirect('open_signin')
+
+    job = get_object_or_404(Job, id=job_id)
+
+    if not check_job_active(job):
+        messages.error(
+            request,
+            'This job is no longer accepting applications.'
+        )
         return redirect('jobseeker_home')
+
+    application, created = JobApplication.objects.get_or_create(
+        customer=customer,
+        job=job
+    )
+
+    if created:
+        messages.success(
+            request,
+            'Your application has been recorded.'
+        )
+    else:
+        messages.info(
+            request,
+            'You have already applied for this job.'
+        )
 
     if job.apply_link:
         apply_url = job.apply_link.strip()
@@ -533,20 +612,116 @@ def open_apply_job(request, job_id):
 
         return redirect(apply_url)
 
-    messages.error(request, 'Application website is not available for this job.')
-    return redirect('jobseeker_home')
+    messages.warning(
+        request,
+        'Your application is recorded, but no external application link is available.'
+    )
 
-    
-def open_saved_jobs(request):
-    if not request.session.get('customer_id'):
+    return redirect('open_applied_jobs')
+
+
+# ==========================================
+# VIEW MY APPLICATIONS
+# ==========================================
+
+def open_applied_jobs(request):
+    customer = get_logged_customer(request)
+
+    if not customer:
         messages.error(request, 'Please sign in first.')
         return redirect('open_signin')
 
-    saved_job_ids = request.session.get('saved_jobs', [])
+    applications = JobApplication.objects.filter(
+        customer=customer
+    ).select_related('job').order_by('-applied_at')
 
-    jobs = Job.objects.filter(id__in=saved_job_ids)
+    return render(request, 'jobapp/applied_jobs.html', {
+        'applications': applications,
+        'username': customer.username
+    })
 
-    return render(request, 'jobapp/saved_jobs.html', {
-        'jobs': jobs,
-        'username': request.session.get('username')
-    }) 
+def open_chatbot(request):
+    if not request.session.get('customer_id'):
+        return redirect('open_signin')
+
+    customer = get_logged_customer(request)
+
+    if not customer:
+        return redirect('open_signin')
+
+    return render(request, 'jobapp/chatbot.html')
+
+
+@require_POST
+def chatbot_search(request):
+    if not request.session.get('customer_id'):
+        return JsonResponse(
+            {'error': 'Please sign in to search for jobs.'},
+            status=401
+        )
+
+    customer = get_logged_customer(request)
+
+    if not customer:
+        return JsonResponse(
+            {'error': 'Invalid session. Please sign in again.'},
+            status=401
+        )
+
+    keyword = request.POST.get('keyword', '').strip()
+
+    if len(keyword) < 2:
+        return JsonResponse(
+            {'error': 'Please enter at least 2 characters.'},
+            status=400
+        )
+
+    # Search jobs stored in the Jobify database.
+    local_jobs = Job.objects.filter(
+        Q(job_title__icontains=keyword) |
+        Q(company_name__icontains=keyword) |
+        Q(job_role__icontains=keyword) |
+        Q(job_location__icontains=keyword) |
+        Q(required_skills__icontains=keyword) |
+        Q(job_description__icontains=keyword)
+    ).order_by('-id')
+
+    local_results = []
+
+    for job in local_jobs:
+        local_results.append({
+            'source': 'Jobify',
+            'title': job.job_title,
+            'company': job.company_name,
+            'location': job.job_location,
+            'employment_type': job.get_employement_type_display(),
+            'salary': job.salary,
+            'skills': job.required_skills,
+            'description': job.job_description,
+            'apply_link': job.apply_link,
+        })
+
+    # Search external jobs from Arbeitnow.
+    external_jobs = search_arbeitnow_jobs(keyword)
+
+    external_results = []
+
+    for job in external_jobs:
+        external_results.append({
+            'source': 'Arbeitnow',
+            'title': job.get('title', ''),
+            'company': job.get('company_name', ''),
+            'location': job.get('location', ''),
+            'employment_type': ', '.join(job.get('job_types', [])),
+            'salary': '',
+            'skills': ', '.join(job.get('tags', [])),
+            'description': strip_tags(job.get('description', '')),
+            'apply_link': job.get('url', ''),
+        })
+
+    return JsonResponse({
+        'keyword': keyword,
+        'local_jobs': local_results,
+        'external_jobs': external_results,
+        'total_results': len(local_results) + len(external_results),
+    })

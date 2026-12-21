@@ -9,6 +9,7 @@ https://docs.djangoproject.com/en/6.1/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -125,3 +126,14 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+
+CHATBOT_OLLAMA_URL = os.environ.get(
+    'JOBIFY_OLLAMA_URL',
+    'http://127.0.0.1:11434'
+).rstrip('/')
+CHATBOT_OLLAMA_MODEL = os.environ.get(
+    'JOBIFY_OLLAMA_MODEL',
+    'qwen2.5:1.5b'
+)
+CHATBOT_OLLAMA_TIMEOUT = int(os.environ.get('JOBIFY_OLLAMA_TIMEOUT', '60'))
