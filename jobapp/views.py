@@ -10,7 +10,8 @@ from .models import Job, Customer, SavedJob, JobApplication
 from .chatbot import search_arbeitnow_jobs
 from django.http import JsonResponse
 from django.utils.html import strip_tags
-
+from google import genai
+import json, re
 
 # ==========================================
 # HELPER: GET SIGNED-IN CUSTOMER
@@ -123,6 +124,7 @@ def signin(request):
 # ADMIN / JOB SEEKER HOME
 # ==========================================
 
+
 def admin_home(request):
     if not request.session.get('customer_id'):
         return redirect('open_signin')
@@ -132,7 +134,41 @@ def admin_home(request):
     if not customer or customer.username != 'admin':
         return redirect('open_signin')
 
-    return render(request, 'jobapp/admin_home.html')
+    # Dashboard statistics
+    total_jobs = Job.objects.count()
+
+    active_jobs = Job.objects.filter(
+        job_status__iexact='ACTIVE'
+    ).count()
+
+    total_applications = JobApplication.objects.count()
+
+    registered_users = Customer.objects.exclude(
+        username='admin'
+    ).count()
+
+    # Recent Jobify postings
+    recent_jobs = Job.objects.order_by('-id')[:5]
+
+    # External Arbeitnow jobs
+    try:
+        arbeitnow_jobs = search_arbeitnow_jobs('')
+    except Exception as error:
+        print("Arbeitnow error:", error)
+        arbeitnow_jobs = []
+
+    context = {
+        'total_jobs': total_jobs,
+        'active_jobs': active_jobs,
+        'total_applications': total_applications,
+        'registered_users': registered_users,
+        'recent_jobs': recent_jobs,
+        'arbeitnow_jobs': arbeitnow_jobs[:8],
+        'arbeitnow_total': len(arbeitnow_jobs),
+    }
+
+    return render(request, 'jobapp/admin_home.html', context)
+
 
 def open_applications(request):
     if not request.session.get('customer_id'):
@@ -640,16 +676,6 @@ def open_applied_jobs(request):
         'username': customer.username
     })
 
-def open_chatbot(request):
-    if not request.session.get('customer_id'):
-        return redirect('open_signin')
-
-    customer = get_logged_customer(request)
-
-    if not customer:
-        return redirect('open_signin')
-
-    return render(request, 'jobapp/chatbot.html')
 
 
 @require_POST
@@ -676,7 +702,7 @@ def chatbot_search(request):
             status=400
         )
 
-    # Search jobs stored in the Jobify database.
+    # Search Jobify database.
     local_jobs = Job.objects.filter(
         Q(job_title__icontains=keyword) |
         Q(company_name__icontains=keyword) |
@@ -684,44 +710,384 @@ def chatbot_search(request):
         Q(job_location__icontains=keyword) |
         Q(required_skills__icontains=keyword) |
         Q(job_description__icontains=keyword)
-    ).order_by('-id')
+    ).order_by('-id')[:20]
 
     local_results = []
 
     for job in local_jobs:
+        is_active = check_job_active(job)
+
         local_results.append({
             'source': 'Jobify',
             'title': job.job_title,
             'company': job.company_name,
             'location': job.job_location,
             'employment_type': job.get_employement_type_display(),
-            'salary': job.salary,
+            'salary': str(job.salary),
             'skills': job.required_skills,
-            'description': job.job_description,
+            'description': strip_tags(
+                job.job_description or ''
+            )[:500],
             'apply_link': job.apply_link,
+            'status': 'Active' if is_active else 'Inactive',
+            'experience': job.experienced_required,
+            'deadline': str(job.application_deadline or '')
         })
 
-    # Search external jobs from Arbeitnow.
-    external_jobs = search_arbeitnow_jobs(keyword)
-
+    # Search cached external Arbeitnow jobs.
     external_results = []
+    seen_urls = set()
+
+    external_jobs = search_arbeitnow_jobs('')
+    search_keyword = keyword.lower()
 
     for job in external_jobs:
+        searchable_text = ' '.join([
+            job.get('title', ''),
+            job.get('company_name', ''),
+            job.get('location', ''),
+            ' '.join(job.get('tags', [])),
+            ' '.join(job.get('job_types', [])),
+            strip_tags(job.get('description', ''))
+        ]).lower()
+
+        if search_keyword not in searchable_text:
+            continue
+
+        url = job.get('url', '')
+
+        if url and url in seen_urls:
+            continue
+
+        if url:
+            seen_urls.add(url)
+
         external_results.append({
             'source': 'Arbeitnow',
             'title': job.get('title', ''),
             'company': job.get('company_name', ''),
             'location': job.get('location', ''),
-            'employment_type': ', '.join(job.get('job_types', [])),
+            'employment_type': ', '.join(
+                job.get('job_types', [])
+            ),
             'salary': '',
             'skills': ', '.join(job.get('tags', [])),
-            'description': strip_tags(job.get('description', '')),
-            'apply_link': job.get('url', ''),
+            'description': strip_tags(
+                job.get('description', '')
+            )[:500],
+            'apply_link': url,
+            'status': 'Unverified',
+            'experience': 'Not specified',
+            'deadline': 'Not specified'
         })
+
+        if len(external_results) >= 20:
+            break
 
     return JsonResponse({
         'keyword': keyword,
         'local_jobs': local_results,
         'external_jobs': external_results,
-        'total_results': len(local_results) + len(external_results),
+        'total_results': (
+            len(local_results) + len(external_results)
+        )
     })
+
+
+@require_POST
+def chatbot_search(request):
+    if not request.session.get('customer_id'):
+        return JsonResponse(
+            {'error': 'Please sign in to search for jobs.'},
+            status=401
+        )
+
+    customer = get_logged_customer(request)
+
+    if not customer:
+        return JsonResponse(
+            {'error': 'Invalid session. Please sign in again.'},
+            status=401
+        )
+
+    keyword = request.POST.get('keyword', '').strip()
+
+    if len(keyword) < 2:
+        return JsonResponse(
+            {'error': 'Please enter at least 2 characters.'},
+            status=400
+        )
+
+    # Search Jobify database.
+    local_jobs = Job.objects.filter(
+        Q(job_title__icontains=keyword) |
+        Q(company_name__icontains=keyword) |
+        Q(job_role__icontains=keyword) |
+        Q(job_location__icontains=keyword) |
+        Q(required_skills__icontains=keyword) |
+        Q(job_description__icontains=keyword)
+    ).order_by('-id').distinct()[:20]
+
+    local_results = []
+
+    for job in local_jobs:
+        is_active = check_job_active(job)
+
+        local_results.append({
+            'source': 'Jobify',
+            'title': job.job_title,
+            'company': job.company_name,
+            'location': job.job_location,
+            'employment_type': job.get_employement_type_display(),
+            'salary': str(job.salary),
+            'skills': job.required_skills,
+            'description': strip_tags(
+                job.job_description or ''
+            )[:500],
+            'apply_link': job.apply_link,
+            'status': 'Active' if is_active else 'Inactive',
+            'experience': job.experienced_required,
+            'deadline': str(job.application_deadline or '')
+        })
+
+    # Fetch external Arbeitnow jobs once.
+    external_results = []
+    seen_urls = set()
+
+    external_jobs = search_arbeitnow_jobs('')
+
+    search_keyword = keyword.lower()
+
+    for job in external_jobs:
+
+        searchable_text = ' '.join([
+            job.get('title', ''),
+            job.get('company_name', ''),
+            job.get('location', ''),
+            ' '.join(job.get('tags', [])),
+            ' '.join(job.get('job_types', [])),
+            strip_tags(job.get('description', ''))
+        ]).lower()
+
+        if search_keyword not in searchable_text:
+            continue
+
+        url = job.get('url', '')
+
+        if url in seen_urls:
+            continue
+
+        seen_urls.add(url)
+
+        external_results.append({
+            'source': 'Arbeitnow',
+            'title': job.get('title', ''),
+            'company': job.get('company_name', ''),
+            'location': job.get('location', ''),
+            'employment_type': ', '.join(
+                job.get('job_types', [])
+            ),
+            'salary': '',
+            'skills': ', '.join(job.get('tags', [])),
+            'description': strip_tags(
+                job.get('description', '')
+            )[:500],
+            'apply_link': url,
+            'status': 'Unverified',
+            'experience': 'Not specified',
+            'deadline': 'Not specified'
+        })
+
+        if len(external_results) >= 20:
+            break
+
+    return JsonResponse({
+        'keyword': keyword,
+        'local_jobs': local_results,
+        'external_jobs': external_results,
+        'total_results': (
+            len(local_results) + len(external_results)
+        )
+    })
+
+
+
+@require_POST
+def chatbot_message(request):
+    if not request.session.get('customer_id'):
+        return JsonResponse(
+            {'error': 'Please sign in to use the chatbot.'},
+            status=401
+        )
+
+    customer = get_logged_customer(request)
+
+    if not customer:
+        return JsonResponse(
+            {'error': 'Invalid session. Please sign in again.'},
+            status=401
+        )
+
+    message = request.POST.get('message', '').strip()
+
+    if not message:
+        return JsonResponse(
+            {'error': 'Please enter a message.'},
+            status=400
+        )
+
+    try:
+        # Extract useful keywords from the user's question.
+        stop_words = {
+            'i', 'am', 'is', 'are', 'the', 'a', 'an', 'and',
+            'or', 'for', 'to', 'in', 'at', 'of', 'with', 'on',
+            'me', 'my', 'find', 'show', 'give', 'want', 'need',
+            'looking', 'search', 'please', 'can', 'you', 'any',
+            'what', 'which', 'where', 'how', 'do', 'does'
+        }
+
+        words = re.findall(r'[a-zA-Z0-9+#.]+', message.lower())
+
+        keywords = list(dict.fromkeys(
+            word for word in words
+            if len(word) >= 2 and word not in stop_words
+        ))[:5]
+
+        # Search Jobify database.
+        local_results = []
+
+        if keywords:
+            search_filter = Q()
+
+            for word in keywords:
+                search_filter |= (
+                    Q(job_title__icontains=word) |
+                    Q(company_name__icontains=word) |
+                    Q(job_role__icontains=word) |
+                    Q(job_location__icontains=word) |
+                    Q(required_skills__icontains=word) |
+                    Q(job_description__icontains=word)
+                )
+
+            local_jobs = Job.objects.filter(
+                search_filter
+            ).order_by('-id').distinct()[:8]
+
+            for job in local_jobs:
+                is_active = check_job_active(job)
+
+                local_results.append({
+                    'source': 'Jobify',
+                    'title': job.job_title,
+                    'company': job.company_name,
+                    'location': job.job_location,
+                    'employment_type': job.get_employement_type_display(),
+                    'salary': str(job.salary),
+                    'skills': job.required_skills,
+                    'description': strip_tags(
+                        job.job_description or ''
+                    )[:300],
+                    'apply_link': job.apply_link,
+                    'status': 'Active' if is_active else 'Inactive',
+                    'experience': job.experienced_required,
+                    'deadline': str(job.application_deadline or '')
+                })
+
+        # Fetch external jobs once and filter locally.
+        external_results = []
+        seen_urls = set()
+
+        external_jobs = search_arbeitnow_jobs('')
+
+        for job in external_jobs:
+            searchable_text = ' '.join([
+                job.get('title', ''),
+                job.get('company_name', ''),
+                job.get('location', ''),
+                ' '.join(job.get('tags', [])),
+                ' '.join(job.get('job_types', [])),
+                strip_tags(job.get('description', ''))
+            ]).lower()
+
+            if keywords and not any(
+                word in searchable_text for word in keywords
+            ):
+                continue
+
+            url = job.get('url', '')
+
+            if url and url in seen_urls:
+                continue
+
+            if url:
+                seen_urls.add(url)
+
+            external_results.append({
+                'source': 'Arbeitnow',
+                'title': job.get('title', ''),
+                'company': job.get('company_name', ''),
+                'location': job.get('location', ''),
+                'employment_type': ', '.join(
+                    job.get('job_types', [])
+                ),
+                'salary': '',
+                'skills': ', '.join(job.get('tags', [])),
+                'description': strip_tags(
+                    job.get('description', '')
+                )[:300],
+                'apply_link': url,
+                'status': 'Unverified',
+                'experience': 'Not specified',
+                'deadline': 'Not specified'
+            })
+
+            if len(external_results) >= 8:
+                break
+
+        # Send matching jobs to Gemini.
+        job_context = {
+            'Jobify_jobs': local_results,
+            'Arbeitnow_jobs': external_results
+        }
+
+        prompt = f"""
+You are Jobify AI, a helpful job-search assistant.
+
+The user asked: {message}
+
+Here are matching jobs from the Jobify database and Arbeitnow:
+{json.dumps(job_context, ensure_ascii=False, indent=2)}
+
+Instructions:
+1. Answer the user's question directly.
+2. Recommend relevant jobs from the supplied results.
+3. Clearly identify whether a job comes from Jobify or Arbeitnow.
+4. For Jobify jobs, show Active or Inactive status.
+5. For Arbeitnow jobs, say status is Unverified.
+6. Include company, location, employment type and skills when available.
+7. Include application links when available.
+8. Never invent job listings or details.
+9. If no matching jobs are available, say so and suggest related search terms.
+10. Keep the response clear and concise.
+"""
+
+        client = genai.Client()
+
+        response = client.interactions.create(
+            model='gemini-helium',
+            input=prompt
+        )
+        print("Gemini status :", response.status)
+        print("Gemini answer:", repr(response.output_text))
+        return JsonResponse({
+            'reply': response.output_text,
+            'local_jobs_count': len(local_results),
+            'external_jobs_count': len(external_results)
+        })
+
+    except Exception as error:
+        print('Jobify Gemini chatbot error:', error)
+
+        return JsonResponse({
+            'error': 'Sorry, the chatbot could not process your message. Please try again.'
+        }, status=500)

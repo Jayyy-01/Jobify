@@ -1,16 +1,12 @@
 
 import requests
-from django.utils.html import strip_tags
 from django.core.cache import cache
+from django.utils.html import strip_tags
 
 ARBEITNOW_API_URL = "https://www.arbeitnow.com/api/job-board-api"
 
 
 def fetch_arbeitnow_jobs():
-    """
-    Fetch job listings from the public Arbeitnow API.
-    Cache results for 15 minutes to avoid unnecessary requests.
-    """
 
     cached_jobs = cache.get("arbeitnow_jobs")
 
@@ -18,10 +14,8 @@ def fetch_arbeitnow_jobs():
         return cached_jobs
 
     try:
-        response = requests.get(
-            ARBEITNOW_API_URL,
-            timeout=20
-        )
+        response = requests.get(ARBEITNOW_API_URL, timeout=10)
+
         response.raise_for_status()
 
         data = response.json()
@@ -36,11 +30,7 @@ def fetch_arbeitnow_jobs():
         return []
 
 
-def search_arbeitnow_jobs(keyword):
-    """
-    Search fetched jobs using title, company,
-    location, tags and job description.
-    """
+def search_arbeitnow_jobs(keyword=""):
 
     jobs = fetch_arbeitnow_jobs()
     keyword = keyword.lower().strip()
@@ -51,6 +41,7 @@ def search_arbeitnow_jobs(keyword):
     matching_jobs = []
 
     for job in jobs:
+
         searchable_text = " ".join([
             job.get("title", ""),
             job.get("company_name", ""),
