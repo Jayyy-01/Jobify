@@ -1,0 +1,35 @@
+{% load static %}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SignIn Page</title>
+</head>
+<body style="background-color:#E6E0F8;">
+    <center>
+        <div style="background-color:white; width:400px; padding:30px; margin-top:100px; border-radius:15px;">
+            <form action="{% url 'signin' %}" method="POST">
+                {% csrf_token %}
+                <h1 style="color:#5B3A8A;"> Sign In Here </h1>
+                {% if messages %}
+                    {% for message in messages %}
+                        <p>{{ message }}</p>
+                    {% endfor %}
+                {% endif %}
+                <label for="name" style="color:#5B3A8A;">Name:</label>
+                <input type="text" id="name" name="name" placeholder="Enter Your name" required>
+                <br><br>
+                <label for="password" style="color:#5B3A8A;">Password:</label>
+                <input type="password" id="password" name="password" placeholder="Enter Password" required>
+                <br><br>
+                <button type="submit" style="background-color:#8055B8; color:white; padding:10px 25px; border-radius:5px;">
+                    Sign In
+                </button>
+                <button type="reset" style="background-color:#8055B8; color:white; padding:10px 25px; border-radius:5px;">
+                    Cancel
+                </button>
+                
+            </form>
+        </div>
+    </center>
+</body>
+</html>

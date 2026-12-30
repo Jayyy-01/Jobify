@@ -1,0 +1,248 @@
+
+<style>
+    #jobify-chat-button {
+        position: fixed;
+        bottom: 25px;
+        right: 25px;
+        width: 62px;
+        height: 62px;
+        border: none;
+        border-radius: 50%;
+        background: #8051B3;
+        color: white;
+        font-size: 27px;
+        cursor: pointer;
+        box-shadow: 0 4px 15px rgba(73, 53, 117, 0.3);
+        z-index: 9999;
+    }
+
+    #jobify-chat-window {
+        display: none;
+        position: fixed;
+        bottom: 100px;
+        right: 25px;
+        width: 350px;
+        height: 470px;
+        background: white;
+        border-radius: 15px;
+        box-shadow: 0 5px 25px rgba(0,0,0,0.2);
+        z-index: 9999;
+        overflow: hidden;
+        flex-direction: column;
+    }
+
+    .jobify-chat-header {
+        background: #493575;
+        color: white;
+        padding: 17px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: bold;
+    }
+
+    #jobify-chat-close {
+        background: none;
+        border: none;
+        color: white;
+        font-size: 23px;
+        cursor: pointer;
+    }
+
+    #jobify-chat-messages {
+        flex: 1;
+        padding: 15px;
+        overflow-y: auto;
+        background: #faf9fd;
+    }
+
+    .jobify-message {
+        padding: 11px 13px;
+        border-radius: 12px;
+        margin-bottom: 12px;
+        max-width: 85%;
+        font-size: 14px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+    }
+
+    .jobify-bot {
+        background: #eee7f6;
+        color: #493575;
+    }
+
+    .jobify-user {
+        background: #8051B3;
+        color: white;
+        margin-left: auto;
+    }
+
+    .jobify-chat-input {
+        display: flex;
+        padding: 12px;
+        border-top: 1px solid #eee;
+        gap: 8px;
+    }
+
+    #jobify-chat-text {
+        flex: 1;
+        min-width: 0;
+        padding: 11px;
+        border: 1px solid #ddd;
+        border-radius: 20px;
+        outline: none;
+    }
+
+    #jobify-chat-send {
+        border: none;
+        background: #8051B3;
+        color: white;
+        padding: 10px 15px;
+        border-radius: 20px;
+        cursor: pointer;
+    }
+
+    @media(max-width: 450px) {
+        #jobify-chat-window {
+            width: calc(100% - 30px);
+            right: 15px;
+            bottom: 90px;
+        }
+
+        #jobify-chat-button {
+            right: 15px;
+            bottom: 15px;
+        }
+    }
+</style>
+
+<button id="jobify-chat-button" type="button" aria-label="Open Jobify chat">
+    💬
+</button>
+
+<div id="jobify-chat-window">
+
+    <div class="jobify-chat-header">
+        <span>Jobify AI Assistant</span>
+        <button id="jobify-chat-close" type="button">×</button>
+    </div>
+
+    <div id="jobify-chat-messages">
+        <div class="jobify-message jobify-bot">
+            Hello! 👋 Welcome to Jobify.
+
+            Ask me about jobs, skills, locations, or companies.
+        </div>
+    </div>
+
+    <div class="jobify-chat-input">
+        {% csrf_token %}
+        <input
+            type="text"
+            id="jobify-chat-text"
+            placeholder="Ask me anything about jobs..."
+        >
+        <button id="jobify-chat-send" type="button">Send</button>
+    </div>
+
+</div>
+
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+
+<script>
+(function () {
+    const chatButton = document.getElementById("jobify-chat-button");
+    console.log("Chat button:", chatButton);
+    const chatWindow = document.getElementById("jobify-chat-window");
+    const chatClose = document.getElementById("jobify-chat-close");
+    const chatMessages = document.getElementById("jobify-chat-messages");
+    const chatInput = document.getElementById("jobify-chat-text");
+    const chatSend = document.getElementById("jobify-chat-send");
+
+    const csrfToken = document.querySelector(
+        '#jobify-chat-window input[name="csrfmiddlewaretoken"]'
+    );
+
+    const chatbotUrl = "{% url 'chatbot_message' %}";
+
+    chatButton.addEventListener("click", function () {
+        chatWindow.style.display = "flex";
+        chatButton.style.display = "none";
+        chatInput.focus();
+    });
+
+    chatClose.addEventListener("click", function () {
+        chatWindow.style.display = "none";
+        chatButton.style.display = "block";
+    });
+
+    function addMessage(message, sender) {
+        const messageDiv = document.createElement("div");
+        messageDiv.className = "jobify-message jobify-" + sender;
+        messageDiv.textContent = message;
+
+        chatMessages.appendChild(messageDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        return messageDiv;
+    }
+
+    async function sendMessage() {
+        const message = chatInput.value.trim();
+
+        if (!message) return;
+
+        if (!csrfToken) {
+            addMessage("Security token missing. Please refresh the page.", "bot");
+            return;
+        }
+
+        addMessage(message, "user");
+        chatInput.value = "";
+        chatSend.disabled = true;
+
+        const typingMessage = addMessage("Thinking...", "bot");
+
+        try {
+            const formData = new FormData();
+            formData.append("message", message);
+
+            const response = await fetch(chatbotUrl, {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": csrfToken.value
+                },
+                body: formData
+            });
+
+            const data = await response.json();
+
+            typingMessage.remove();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Something went wrong.");
+            }
+
+            addMessage(data.reply, "bot");
+
+        } catch (error) {
+            typingMessage.remove();
+            addMessage(error.message || "Unable to connect. Please try again.", "bot");
+
+        } finally {
+            chatSend.disabled = false;
+            chatInput.focus();
+        }
+    }
+
+    chatSend.addEventListener("click", sendMessage);
+
+    chatInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") {
+            sendMessage();
+        }
+    });
+})();
+</script>

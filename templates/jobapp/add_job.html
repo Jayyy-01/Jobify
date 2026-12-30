@@ -1,0 +1,179 @@
+{% load static %}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Post a New Job</title>
+</head>
+<body style="background-color:#E6E0F8; font-family:Arial; margin:0;">
+    <center>
+        <div style="background-color:white; width:650px; padding:30px; margin-top:40px; margin-bottom:40px; border-radius:15px;">
+            <h2 style="color:#5B3A8A;">
+                Post New Job Notification
+            </h2>
+            <p style="color:#666;">
+                Fill in all details to publish a new job opportunity for candidates.
+            </p>
+            <hr style="border:1px solid #D5C9EF;">
+
+            <form action="{% url 'add_job' %}" method="POST">
+                {% csrf_token %}
+
+                <table cellpadding="10" style="width:100%; text-align:left;">
+
+                    <tr>
+                        <td><label for="job_title">Job Title *</label></td>
+                        <td>
+                            <input type="text" id="job_title" name="job_title"
+                            placeholder="e.g. Senior Python Developer" required
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="company_name">Company Name *</label></td>
+                        <td>
+                            <input type="text" id="company_name" name="company_name"
+                            placeholder="e.g. Infosys, Wipro, TCS" required
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="job_role">Job Role *</label></td>
+                        <td>
+                            <input type="text" id="job_role" name="job_role"
+                            placeholder="e.g. Backend Developer / Cloud Engineer" required
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="employement_type">Employment Type *</label></td>
+                        <td>
+                            <select name="employement_type" id="employement_type"
+                            style="width:100%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                                <option value="FULL-TIME" selected>Full-Time</option>
+                                <option value="PART-TIME">Part-Time</option>
+                                <option value="INTERNSHIP">Internship</option>
+                                <option value="CONTRACT">Contract</option>
+                            </select>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="experienced_required">Experience Required *</label></td>
+                        <td>
+                            <input type="text" id="experienced_required"
+                            name="experienced_required"
+                            placeholder="e.g. 0-2 years, Fresher, 3+ years" required
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="job_location">Job Location *</label></td>
+                        <td>
+                            <input type="text" id="job_location" name="job_location"
+                            placeholder="e.g. Bangalore, Remote, Hyderabad" required
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="salary">Salary / Package *</label></td>
+                        <td>
+                            <input type="text" id="salary" name="salary"
+                            placeholder="e.g. ₹3,00,000 - ₹5,00,000" required
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="no_of_openings">Number of Openings *</label></td>
+                        <td>
+                            <input type="number" id="no_of_openings"
+                            name="no_of_openings" min="1" required
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="application_deadline">Application Deadline *</label></td>
+                        <td>
+                            <input type="date" id="application_deadline"
+                            name="application_deadline" required
+                            style="width:100%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="job_status">Job Status</label></td>
+                        <td>
+                            <select id="job_status" name="job_status"
+                            style="width:100%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                                <option value="ACTIVE" selected>Active</option>
+                                <option value="INACTIVE">Inactive</option>
+                            </select>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="required_skills">Required Skills *</label></td>
+                        <td>
+                            <input type="text" id="required_skills"
+                            name="required_skills"
+                            placeholder="e.g. Python, Django, REST API" required
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="apply_link">Apply Link *</label></td>
+                        <td>
+                            <input type="url" id="apply_link" name="apply_link"
+                            placeholder="https://careers.company.com" required
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="company_logo">Company Logo / Banner URL</label></td>
+                        <td>
+                            <input type="url" id="company_logo" name="company_logo"
+                            placeholder="https://images.unsplash.com/..."
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;">
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td><label for="job_description">Job Description *</label></td>
+                        <td>
+                            <textarea id="job_description"
+                            name="job_description" rows="5"
+                            placeholder="Detail the responsibilities, qualifications, and day-to-day duties..."
+                            required
+                            style="width:95%; padding:9px; border:1px solid #C5B5E5; border-radius:5px;"></textarea>
+                        </td>
+                    </tr>
+
+                </table>
+
+                <br>
+
+                <button type="submit"
+                style="background-color:#8055B8; color:white; padding:12px 30px; border:none; border-radius:5px; cursor:pointer;">
+                    Post Job Notification
+                </button>
+
+                <br><br>
+
+                <a href="{% url 'admin_home' %}"
+                style="color:#5B3A8A; text-decoration:none;">
+                    Back to Admin Dashboard
+                </a>
+
+            </form>
+        </div>
+    </center>
+</body>
+</html>

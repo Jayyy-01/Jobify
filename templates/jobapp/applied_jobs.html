@@ -1,0 +1,229 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>My Applications</title>
+
+    <style>
+        body {
+            background: #E8E0F7;
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 30px;
+            color: #493575;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 30px auto;
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+        }
+
+        h2 {
+            text-align: center;
+            color: #493575;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 25px;
+        }
+
+        th, td {
+            padding: 14px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+            vertical-align: top;
+        }
+
+        th {
+            background: #8055B8;
+            color: white;
+        }
+
+        tr:hover {
+            background: #F5F0FC;
+        }
+
+        .status {
+            font-weight: bold;
+            color: #8055B8;
+        }
+
+        .history {
+            min-width: 220px;
+        }
+
+        .history-item {
+            background: #F5F0FC;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            border-left: 4px solid #8055B8;
+        }
+
+        .history-item strong {
+            color: #493575;
+        }
+
+        .history-item p {
+            margin: 5px 0;
+            font-size: 13px;
+        }
+
+        .note {
+            color: #333;
+            font-style: italic;
+        }
+
+        .back-btn {
+            display: inline-block;
+            background: #8055B8;
+            color: white;
+            padding: 11px 20px;
+            text-decoration: none;
+            border-radius: 6px;
+            margin-top: 20px;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 30px;
+        }
+
+        @media(max-width: 750px) {
+            .container {
+                overflow-x: auto;
+                padding: 20px;
+            }
+
+            table {
+                min-width: 850px;
+            }
+        }
+
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>My Job Applications</h2>
+
+    {% if applications %}
+
+    <table>
+        <thead>
+            <tr>
+                <th>Job Title</th>
+                <th>Company</th>
+                <th>Location</th>
+                <th>Applied Date</th>
+                <th>Status</th>
+                <th>Status Update History</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for application in applications %}
+
+            <tr>
+                <td>
+                    {{ application.job.job_title }}
+                </td>
+
+                <td>
+                    {{ application.job.company_name }}
+                </td>
+
+                <td>
+                    {{ application.job.job_location }}
+                </td>
+
+                <td>
+                    {{ application.applied_at|date:"d M Y" }}
+                </td>
+
+                <td class="status">
+                    {{ application.get_status_display }}
+                </td>
+
+                <td class="history">
+
+                    {% for history in application.status_history.all %}
+
+                        <div class="history-item">
+
+                            <strong>
+                                {{ history.get_new_status_display }}
+                            </strong>
+
+                            <p>
+                                {{ history.changed_at|date:"d M Y, g:i A" }}
+                            </p>
+
+                            {% if history.changed_by %}
+
+                                <p>
+                                    Updated by: {{ history.changed_by.username }}
+                                </p>
+
+                            {% else %}
+
+                                <p>Initial application status</p>
+
+                            {% endif %}
+
+                            {% if history.note and history.changed_by %}
+
+                                <p class="note">
+                                    {{ history.note }}
+                                </p>
+
+                            {% endif %}
+
+                        </div>
+
+                    {% empty %}
+
+                        <p>No status updates yet.</p>
+
+                    {% endfor %}
+
+                </td>
+
+                <td>
+                    <a href="{% url 'open_view_job' application.job.id %}">
+                        View Job
+                    </a>
+                </td>
+
+            </tr>
+
+            {% endfor %}
+        </tbody>
+
+    </table>
+
+    {% else %}
+
+        <div class="empty">
+            <h3>You haven't applied for any jobs yet.</h3>
+            <p>Explore available jobs and submit your applications.</p>
+        </div>
+
+    {% endif %}
+
+    <a href="{% url 'jobseeker_home' %}" class="back-btn">
+        Back to Home
+    </a>
+
+</div>
+
+</body>
+</html>

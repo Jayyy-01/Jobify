@@ -1,0 +1,554 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Candidate Applications - JobTrigger</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f5f6fc;
+            color: #292d3e;
+        }
+
+        .layout {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: 245px;
+            background: #171e34;
+            color: white;
+            padding: 25px 17px;
+            flex-shrink: 0;
+        }
+
+        .brand {
+            font-size: 25px;
+            font-weight: bold;
+            margin-bottom: 45px;
+        }
+
+        .brand span {
+            display: inline-block;
+            background: #7564e8;
+            padding: 10px;
+            border-radius: 10px;
+            margin-right: 8px;
+        }
+
+        .menu-title {
+            color: #a5abc1;
+            font-size: 12px;
+            font-weight: bold;
+            margin: 25px 12px 15px;
+            letter-spacing: 1px;
+        }
+
+        .menu a {
+            display: block;
+            padding: 15px 13px;
+            margin-bottom: 8px;
+            color: #dce0ed;
+            text-decoration: none;
+            font-size: 15px;
+            font-weight: bold;
+            border-radius: 8px;
+        }
+
+        .menu a:hover,
+        .menu a.active {
+            background: #303963;
+            color: white;
+        }
+
+        .logout {
+            display: block;
+            margin-top: 45px;
+            padding: 14px;
+            text-align: center;
+            color: white;
+            background: #8055b8;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .main {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .topbar {
+            background: white;
+            padding: 24px 35px;
+            font-size: 21px;
+            font-weight: bold;
+            border-bottom: 1px solid #eee;
+        }
+
+        .content {
+            padding: 30px 35px;
+        }
+
+        .heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .heading h2 {
+            margin: 0 0 9px;
+            font-size: 27px;
+        }
+
+        .heading p {
+            margin: 0;
+            color: #85899a;
+        }
+
+        .count-card {
+            background: white;
+            border: 1px solid #e9e9ef;
+            border-radius: 12px;
+            padding: 22px;
+            margin-bottom: 25px;
+            width: 230px;
+        }
+
+        .count-card p {
+            color: #85899a;
+            margin: 0 0 10px;
+            font-size: 14px;
+        }
+
+        .count-card h3 {
+            margin: 0;
+            font-size: 28px;
+        }
+
+        .section {
+            background: white;
+            border: 1px solid #e9e9ef;
+            border-radius: 13px;
+            overflow: hidden;
+        }
+
+        .section-header {
+            padding: 23px;
+            border-bottom: 1px solid #eee;
+            font-size: 17px;
+            font-weight: bold;
+        }
+
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 1150px;
+        }
+
+        th {
+            background: #fafbfe;
+            color: #85899a;
+            font-size: 11px;
+            text-align: left;
+            padding: 17px 20px;
+        }
+
+        td {
+            padding: 18px 20px;
+            border-top: 1px solid #eee;
+            font-size: 13px;
+            vertical-align: top;
+        }
+
+        .candidate,
+        .job-title {
+            font-weight: bold;
+        }
+
+        .email,
+        .company {
+            color: #85899a;
+            margin-top: 5px;
+        }
+
+        .status {
+            display: inline-block;
+            background: #eee7f6;
+            color: #8051b3;
+            padding: 7px 13px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .status-form {
+            min-width: 190px;
+        }
+
+        .status-form select,
+        .status-form input {
+            width: 100%;
+            padding: 9px;
+            margin: 7px 0;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 12px;
+        }
+
+        .update-btn {
+            width: 100%;
+            padding: 10px;
+            background: #8051b3;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .update-btn:hover {
+            background: #684096;
+        }
+
+        .history {
+            margin-top: 15px;
+            padding: 12px;
+            background: #faf9fd;
+            border-radius: 8px;
+            min-width: 210px;
+        }
+
+        .history h4 {
+            margin: 0 0 12px;
+            font-size: 12px;
+            color: #493575;
+        }
+
+        .history-item {
+            border-left: 2px solid #8051b3;
+            padding: 0 0 13px 12px;
+            margin-left: 4px;
+        }
+
+        .history-item:last-child {
+            padding-bottom: 0;
+        }
+
+        .history-item strong {
+            font-size: 12px;
+        }
+
+        .history-item p {
+            margin: 5px 0;
+            color: #777f91;
+            font-size: 11px;
+        }
+
+        .history-empty {
+            color: #85899a;
+            font-size: 11px;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-top: 25px;
+            color: #7060e8;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        .empty {
+            padding: 30px;
+            text-align: center;
+            color: #85899a;
+        }
+
+        .messages {
+            margin-bottom: 20px;
+        }
+
+        .message {
+            padding: 12px 15px;
+            margin-bottom: 10px;
+            border-radius: 7px;
+            background: #eee7f6;
+            color: #493575;
+            font-size: 13px;
+        }
+
+        @media(max-width: 700px) {
+            .layout {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+            }
+
+            .brand {
+                margin-bottom: 20px;
+            }
+
+            .content {
+                padding: 20px 15px;
+            }
+
+            .topbar {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <aside class="sidebar">
+
+        <div class="brand">
+            <span>JT</span> JobTrigger
+        </div>
+
+        <div class="menu-title">MAIN MENU</div>
+
+        <nav class="menu">
+
+            <a href="{% url 'admin_home' %}">
+                ▦ &nbsp; Dashboard
+            </a>
+
+            <a href="{% url 'show_job' %}">
+                ▣ &nbsp; Show All Posted Jobs
+            </a>
+
+            <a href="{% url 'open_add_job' %}">
+                ＋ &nbsp; Add New Job
+            </a>
+
+            <a href="{% url 'open_applications' %}" class="active">
+                ☷ &nbsp; View Candidate Applications
+            </a>
+
+            <a href="http://localhost:8501" target="_blank"
+               rel="noopener noreferrer">
+                ▤ &nbsp; Open Hiring Analytics
+            </a>
+
+        </nav>
+
+        <a href="{% url 'signout' %}" class="logout">
+            Log out
+        </a>
+
+    </aside>
+
+    <main class="main">
+
+        <div class="topbar">
+            Candidate Applications
+        </div>
+
+        <div class="content">
+
+            <div class="heading">
+                <div>
+                    <h2>Candidate Applications</h2>
+                    <p>View and monitor applications submitted by candidates.</p>
+                </div>
+            </div>
+
+            {% if messages %}
+            <div class="messages">
+                {% for message in messages %}
+                    <div class="message">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="count-card">
+                <p>Total Applications</p>
+                <h3>{{ applications|length }}</h3>
+            </div>
+
+            <section class="section">
+
+                <div class="section-header">
+                    All Applications
+                </div>
+
+                <div class="table-wrap">
+
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>CANDIDATE</th>
+                                <th>EMAIL</th>
+                                <th>JOB TITLE</th>
+                                <th>COMPANY</th>
+                                <th>APPLIED DATE</th>
+                                <th>CURRENT STATUS</th>
+                                <th>UPDATE STATUS</th>
+                                <th>STATUS TIMELINE</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for application in applications %}
+
+                            <tr>
+                                <td>
+                                    <div class="candidate">
+                                        {{ application.customer.username }}
+                                    </div>
+                                </td>
+
+                                <td>
+                                    {{ application.customer.email }}
+                                </td>
+
+                                <td>
+                                    <div class="job-title">
+                                        {{ application.job.job_title }}
+                                    </div>
+                                </td>
+
+                                <td>
+                                    {{ application.job.company_name }}
+                                </td>
+
+                                <td>
+                                    {{ application.applied_at|date:"M d, Y, g:i a" }}
+                                </td>
+
+                                <td>
+                                    <span class="status">
+                                        {{ application.get_status_display }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <form method="POST"
+                                          action="{% url 'update_application_status' application.id %}"
+                                          class="status-form">
+
+                                        {% csrf_token %}
+
+                                        <select name="status" required>
+                                            {% for value, label in application.STATUS %}
+                                                <option value="{{ value }}"
+                                                    {% if application.status == value %}selected{% endif %}>
+                                                    {{ label }}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+
+                                        <input type="text"
+                                               name="note"
+                                               placeholder="Optional update note">
+
+                                        <button type="submit" class="update-btn">
+                                            Update Status
+                                        </button>
+
+                                    </form>
+                                </td>
+
+                                <td>
+                                    <div class="history">
+
+                                        <h4>APPLICATION TIMELINE</h4>
+
+                                        {% for history in application.status_history.all %}
+
+                                            <div class="history-item">
+
+                                                <strong>
+                                                    {{ history.get_new_status_display }}
+                                                </strong>
+
+                                                <p>
+                                                    {{ history.changed_at|date:"M d, Y, g:i a" }}
+                                                </p>
+
+                                                {% if history.changed_by %}
+                                                    <p>
+                                                        Updated by: {{ history.changed_by.username }}
+                                                    </p>
+                                                {% else %}
+                                                    <p>Initial application status</p>
+                                                {% endif %}
+
+                                                {% if history.note %}
+                                                    <p>{{ history.note }}</p>
+                                                {% endif %}
+
+                                            </div>
+
+                                        {% empty %}
+
+                                            <p class="history-empty">
+                                                No status history available yet.
+                                            </p>
+
+                                        {% endfor %}
+
+                                    </div>
+                                </td>
+
+                            </tr>
+
+                            {% empty %}
+
+                            <tr>
+                                <td colspan="8" class="empty">
+                                    No candidate applications found.
+                                </td>
+                            </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+                    </table>
+
+                </div>
+
+            </section>
+
+            <a href="{% url 'admin_home' %}" class="back-link">
+                ← Back to Admin Dashboard
+            </a>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

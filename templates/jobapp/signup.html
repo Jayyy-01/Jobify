@@ -1,0 +1,147 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Signup Page</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #E6E0F8;
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        .signup-container {
+            background-color: white;
+            width: 450px;
+            padding: 30px 40px;
+            margin: 60px auto;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        h2 {
+            color: #5B3A8A;
+            text-align: center;
+            margin-bottom: 25px;
+        }
+
+        label {
+            display: block;
+            color: #5B3A8A;
+            margin-bottom: 7px;
+            font-weight: bold;
+        }
+
+        input {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid #c9b9df;
+            border-radius: 6px;
+            margin-bottom: 17px;
+            font-size: 14px;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #8055B8;
+        }
+
+        .buttons {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 10px;
+        }
+
+        button {
+            background-color: #8055B8;
+            color: white;
+            padding: 11px 25px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+
+        button:hover {
+            background-color: #5B3A8A;
+        }
+
+        .cancel {
+            text-decoration: none;
+            background-color: #8055B8;
+            color: white;
+            padding: 11px 25px;
+            border-radius: 6px;
+        }
+
+        .message {
+            color: #c0392b;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="signup-container">
+
+        <h2>Create Account</h2>
+
+        <form action="{% url 'signup' %}" method="POST">
+            {% csrf_token %}
+
+            {% if messages %}
+                {% for message in messages %}
+                    <p class="message">{{ message }}</p>
+                {% endfor %}
+            {% endif %}
+
+            <label for="username">Username:</label>
+            <input type="text" id="username" name="username"
+                   placeholder="Enter username" required>
+
+            <label for="email">Email:</label>
+            <input type="email" id="email" name="email"
+                   placeholder="Enter email address" required>
+
+            <label for="password">Password:</label>
+            <input type="password" id="password" name="password"
+                   placeholder="Enter password" required>
+
+            <label for="confirm_password">Confirm Password:</label>
+            <input type="password" id="confirm_password"
+                   name="confirm_password"
+                   placeholder="Re-enter password" required>
+
+            <label for="mobile">Phone Number:</label>
+            <input type="tel" id="mobile" name="mobile"
+                   placeholder="Enter phone number"
+                   maxlength="10" required>
+
+            <label for="address">Address:</label>
+            <input type="text" id="address" name="address"
+                   placeholder="Enter your address" required>
+
+            <div class="buttons">
+                <button type="submit">Sign Up</button>
+
+                <a href="{% url 'open_signin' %}" class="cancel">
+                    Cancel
+                </a>
+            </div>
+
+        </form>
+
+    </div>
+
+</body>
+</html>

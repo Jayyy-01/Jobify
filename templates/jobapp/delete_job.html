@@ -1,0 +1,91 @@
+{% load static %}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Delete Job</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 0;
+        }
+
+        .delete-container {
+            width: 450px;
+            margin: 100px auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        h2 {
+            color: #333;
+        }
+
+        p {
+            color: #666;
+            font-size: 16px;
+        }
+
+        .delete-btn {
+            background-color: #dc3545;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 10px;
+        }
+
+        .delete-btn:hover {
+            background-color: #bd2130;
+        }
+
+        .cancel-btn {
+            background-color: #8054bd;
+            color: white;
+            text-decoration: none;
+            padding: 12px 25px;
+            border-radius: 5px;
+            display: inline-block;
+            margin: 10px;
+        }
+
+        .cancel-btn:hover {
+            background-color: #6d43a8;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="delete-container">
+
+        <h2>Delete Job</h2>
+
+        <p>Are you sure you want to delete this job?</p>
+
+        <h3>{{ job.job_title }}</h3>
+        <p>{{ job.company_name }}</p>
+
+        <form action="{% url 'delete_job' job.id %}" method="POST">
+            {% csrf_token %}
+
+            <button type="submit" class="delete-btn">
+                Yes, Delete
+            </button>
+
+            <a href="{% url 'show_job' %}" class="cancel-btn">
+                Cancel
+            </a>
+        </form>
+
+    </div>
+
+</body>
+</html>

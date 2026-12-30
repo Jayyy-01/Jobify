@@ -1,0 +1,575 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Details</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f5f2fa;
+            color: #333;
+        }
+
+        .navbar {
+            background: linear-gradient(135deg, #493575, #8051b3);
+            padding: 22px 45px;
+            color: white;
+        }
+
+        .navbar h2 {
+            font-size: 25px;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 40px auto;
+            padding: 30px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+        }
+
+        /* TOP BUTTONS */
+        .top-buttons {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 30px;
+        }
+
+        .action-btn {
+            display: inline-block;
+            padding: 12px 22px;
+            border-radius: 7px;
+            text-decoration: none;
+            font-size: 15px;
+            font-weight: bold;
+            border: none;
+            cursor: pointer;
+        }
+
+        .save-btn {
+            background: #8051b3;
+            color: white;
+        }
+
+        .remove-btn {
+            background: #eee7f6;
+            color: #493575;
+        }
+
+        .apply-btn {
+            background: #493575;
+            color: white;
+        }
+
+        .action-btn:hover {
+            opacity: 0.85;
+        }
+
+        .job-header {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            padding-bottom: 25px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .job-header img {
+            width: 75px;
+            height: 75px;
+            object-fit: contain;
+            border-radius: 10px;
+            background: #eee7f6;
+            padding: 5px;
+        }
+
+        .job-header h1 {
+            color: #493575;
+            font-size: 26px;
+            margin-bottom: 8px;
+        }
+
+        .company-name {
+            color: #777;
+            font-size: 16px;
+        }
+
+        .section-title {
+            color: #493575;
+            font-size: 19px;
+            margin: 25px 0 15px;
+        }
+
+        .details-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+        }
+
+        .detail-box {
+            background: #faf8fd;
+            padding: 16px;
+            border-radius: 8px;
+            border: 1px solid #eee7f6;
+        }
+
+        .detail-box label {
+            display: block;
+            color: #8051b3;
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .detail-box p {
+            font-size: 15px;
+            color: #333;
+            line-height: 1.6;
+            overflow-wrap: anywhere;
+        }
+
+        .description {
+            font-size: 15px;
+            line-height: 1.8;
+            color: #555;
+            white-space: pre-line;
+        }
+
+        .back-btn {
+            display: inline-block;
+            margin-top: 30px;
+            color: #8051b3;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .message {
+            padding: 12px;
+            margin-bottom: 15px;
+            border-radius: 6px;
+            background: #eee7f6;
+            color: #493575;
+        }
+
+        /* APPLICATION STATUS TIMELINE */
+        .application-timeline {
+            margin-top: 35px;
+            padding: 25px;
+            background: #faf8fd;
+            border: 1px solid #eee7f6;
+            border-radius: 12px;
+        }
+
+        .application-timeline h3 {
+            color: #493575;
+            margin-bottom: 25px;
+            font-size: 20px;
+        }
+
+        .timeline-item {
+            display: flex;
+            gap: 16px;
+            min-height: 75px;
+        }
+
+        .timeline-track {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 22px;
+            flex-shrink: 0;
+        }
+
+        .timeline-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 3px solid #c9c2d8;
+            background: white;
+            flex-shrink: 0;
+        }
+
+        .timeline-dot.completed {
+            background: #269b69;
+            border-color: #269b69;
+        }
+
+        .timeline-dot.current {
+            background: #8055b8;
+            border: 4px solid #dcccf2;
+            outline: 2px solid #8055b8;
+        }
+
+        .timeline-dot.rejected {
+            background: #d9534f;
+            border-color: #d9534f;
+        }
+
+        .timeline-line {
+            width: 2px;
+            flex: 1;
+            min-height: 45px;
+            background: #d5cde2;
+        }
+
+        .timeline-content {
+            padding-bottom: 20px;
+        }
+
+        .timeline-content strong {
+            color: #493575;
+        }
+
+        .timeline-content p {
+            margin-top: 6px;
+            font-size: 13px;
+            color: #777;
+        }
+
+        .timeline-note {
+            background: white;
+            padding: 12px;
+            border-left: 3px solid #8055b8;
+            border-radius: 5px;
+            margin: 10px 0 15px 38px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .timeline-note strong {
+            color: #493575;
+        }
+
+        .timeline-note p {
+            margin: 5px 0;
+        }
+
+        .timeline-note small {
+            color: #777;
+        }
+
+        .updates-heading {
+            margin-top: 20px;
+            margin-bottom: 15px;
+        }
+
+        @media(max-width: 650px) {
+            .container {
+                margin: 20px 12px;
+                padding: 20px;
+            }
+
+            .details-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .top-buttons {
+                justify-content: flex-start;
+            }
+
+            .navbar {
+                padding: 20px;
+            }
+
+            .job-header h1 {
+                font-size: 21px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="navbar">
+        <h2>JOBIFY - Job Details</h2>
+    </div>
+
+    <div class="container">
+
+        <!-- MESSAGES -->
+        {% if messages %}
+            {% for message in messages %}
+                <div class="message">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- TOP ACTION BUTTONS -->
+        <div class="top-buttons">
+
+            {% if is_saved %}
+                <a href="{% url 'open_save_job' job.id %}"
+                   class="action-btn save-btn">
+                    Saved Job ✓
+                </a>
+
+                <a href="{% url 'remove_saved_job' job.id %}"
+                   class="action-btn remove-btn">
+                    Remove
+                </a>
+            {% else %}
+                <a href="{% url 'open_save_job' job.id %}"
+                   class="action-btn save-btn">
+                    Save Job
+                </a>
+            {% endif %}
+
+            {% if job.is_active %}
+                <a href="{% url 'open_apply_job' job.id %}"
+                   class="action-btn apply-btn">
+                    Apply Now
+                </a>
+            {% else %}
+                <span class="action-btn remove-btn">
+                    Applications Closed
+                </span>
+            {% endif %}
+
+        </div>
+
+        <!-- JOB HEADER -->
+        <div class="job-header">
+
+            {% if job.company_logo %}
+                <img src="{{ job.company_logo.url }}" alt="Company Logo">
+            {% else %}
+                <div style="width:75px;height:75px;border-radius:10px;background:#eee7f6;color:#493575;display:flex;align-items:center;justify-content:center;font-size:25px;font-weight:bold;">
+                    {{ job.company_name|first|upper }}
+                </div>
+            {% endif %}
+
+            <div>
+                <h1>{{ job.job_title }}</h1>
+                <p class="company-name">{{ job.company_name }}</p>
+            </div>
+
+        </div>
+
+        <!-- JOB INFORMATION -->
+        <h3 class="section-title">Job Information</h3>
+
+        <div class="details-grid">
+
+            <div class="detail-box">
+                <label>Job Role</label>
+                <p>{{ job.job_role }}</p>
+            </div>
+
+            <div class="detail-box">
+                <label>Company Name</label>
+                <p>{{ job.company_name }}</p>
+            </div>
+
+            <div class="detail-box">
+                <label>Employment Type</label>
+                <p>{{ job.employement_type }}</p>
+            </div>
+
+            <div class="detail-box">
+                <label>Experience Required</label>
+                <p>{{ job.experienced_required }}</p>
+            </div>
+
+            <div class="detail-box">
+                <label>Job Location</label>
+                <p>{{ job.job_location }}</p>
+            </div>
+
+            <div class="detail-box">
+                <label>Salary</label>
+                <p>{{ job.salary }}</p>
+            </div>
+
+            <div class="detail-box">
+                <label>Number of Openings</label>
+                <p>{{ job.no_of_openings }}</p>
+            </div>
+
+            <div class="detail-box">
+                <label>Application Deadline</label>
+                <p>{{ job.application_deadline|date:"d M Y" }}</p>
+            </div>
+
+            <div class="detail-box">
+                <label>Job Status</label>
+                <p>
+                    {% if job.is_active %}
+                        Active
+                    {% else %}
+                        Inactive / Closed
+                    {% endif %}
+                </p>
+            </div>
+
+        </div>
+
+        <!-- REQUIRED SKILLS -->
+        <h3 class="section-title">Required Skills</h3>
+        <p class="description">
+            {{ job.required_skills|default:"Not specified" }}
+        </p>
+
+        <!-- JOB DESCRIPTION -->
+        <h3 class="section-title">Job Description</h3>
+        <p class="description">
+            {{ job.job_description|default:"No description available." }}
+        </p>
+
+        <!-- APPLICATION STATUS TIMELINE -->
+        {% if application %}
+
+            <div class="application-timeline">
+
+                <h3>Application Status Timeline</h3>
+
+                {% with current=application.status %}
+
+                    {% if current == 'REJECTED' %}
+
+                        <!-- APPLIED -->
+                        <div class="timeline-item">
+                            <div class="timeline-track">
+                                <div class="timeline-dot completed"></div>
+                                <div class="timeline-line"></div>
+                            </div>
+
+                            <div class="timeline-content">
+                                <strong>Applied</strong>
+                                <p>
+                                    {{ application.applied_at|date:"d M Y, g:i A" }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- REJECTED -->
+                        <div class="timeline-item">
+                            <div class="timeline-track">
+                                <div class="timeline-dot rejected"></div>
+                            </div>
+
+                            <div class="timeline-content">
+                                <strong>Rejected</strong>
+                                <p>Your application was not selected.</p>
+                            </div>
+                        </div>
+
+                    {% else %}
+
+                        <!-- APPLIED -->
+                        <div class="timeline-item">
+                            <div class="timeline-track">
+                                <div class="timeline-dot {% if current == 'APPLIED' %}current{% else %}completed{% endif %}"></div>
+                                <div class="timeline-line"></div>
+                            </div>
+
+                            <div class="timeline-content">
+                                <strong>Applied</strong>
+                                <p>
+                                    {{ application.applied_at|date:"d M Y, g:i A" }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- UNDER REVIEW -->
+                        <div class="timeline-item">
+                            <div class="timeline-track">
+                                <div class="timeline-dot {% if current == 'UNDER_REVIEW' %}current{% elif current == 'SHORTLISTED' or current == 'INTERVIEW' or current == 'SELECTED' %}completed{% endif %}"></div>
+                                <div class="timeline-line"></div>
+                            </div>
+
+                            <div class="timeline-content">
+                                <strong>Under Review</strong>
+                            </div>
+                        </div>
+
+                        <!-- SHORTLISTED -->
+                        <div class="timeline-item">
+                            <div class="timeline-track">
+                                <div class="timeline-dot {% if current == 'SHORTLISTED' %}current{% elif current == 'INTERVIEW' or current == 'SELECTED' %}completed{% endif %}"></div>
+                                <div class="timeline-line"></div>
+                            </div>
+
+                            <div class="timeline-content">
+                                <strong>Shortlisted</strong>
+                            </div>
+                        </div>
+
+                        <!-- INTERVIEW -->
+                        <div class="timeline-item">
+                            <div class="timeline-track">
+                                <div class="timeline-dot {% if current == 'INTERVIEW' %}current{% elif current == 'SELECTED' %}completed{% endif %}"></div>
+                                <div class="timeline-line"></div>
+                            </div>
+
+                            <div class="timeline-content">
+                                <strong>Interview</strong>
+                            </div>
+                        </div>
+
+                        <!-- SELECTED -->
+                        <div class="timeline-item">
+                            <div class="timeline-track">
+                                <div class="timeline-dot {% if current == 'SELECTED' %}current{% endif %}"></div>
+                            </div>
+
+                            <div class="timeline-content">
+                                <strong>Selected</strong>
+                            </div>
+                        </div>
+
+                    {% endif %}
+
+                {% endwith %}
+
+                <!-- RECRUITER UPDATES -->
+                <h3 class="updates-heading">Recruiter Updates</h3>
+
+                {% for history in application.status_history.all %}
+
+                    {% if history.changed_by and history.note %}
+
+                        <div class="timeline-note">
+
+                            <strong>
+                                {{ history.get_new_status_display }}
+                            </strong>
+
+                            <p>{{ history.note }}</p>
+
+                            <small>
+                                Updated by {{ history.changed_by.username }}
+                                on {{ history.changed_at|date:"d M Y, g:i A" }}
+                            </small>
+
+                        </div>
+
+                    {% endif %}
+
+                {% empty %}
+                    <p>No recruiter updates yet.</p>
+                {% endfor %}
+
+            </div>
+
+        {% endif %}
+
+        <!-- BACK BUTTON -->
+        <a href="{% url 'jobseeker_home' %}" class="back-btn">
+            ← Back to Job Notifications
+        </a>
+
+    </div>
+
+</body>
+</html>

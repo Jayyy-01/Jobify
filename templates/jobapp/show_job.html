@@ -1,0 +1,285 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Show All Jobs</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 17px;
+            font-family: Arial, sans-serif;
+            background: #e8e0f7;
+            color: #222;
+        }
+
+        h1 {
+            color: #493575;
+            font-family: Georgia, serif;
+            font-size: 36px;
+            margin-bottom: 20px;
+        }
+
+        .subtitle {
+            font-size: 20px;
+            font-weight: bold;
+            color: #555;
+            margin-bottom: 27px;
+        }
+
+        .navigation {
+            display: flex;
+            align-items: center;
+            gap: 30px;
+            margin-bottom: 32px;
+        }
+
+        .navigation a {
+            text-decoration: none;
+            color: #8654b8;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .navigation a:hover {
+            color: #493575;
+        }
+
+        .logout {
+            background: #8654b8;
+            color: white !important;
+            padding: 11px 28px;
+            border-radius: 6px;
+            font-weight: normal !important;
+        }
+
+        .table-container {
+            width: 100%;
+            overflow-x: auto;
+            background: white;
+        }
+
+        table {
+            width: 100%;
+            min-width: 1200px;
+            border-collapse: collapse;
+            text-align: center;
+        }
+
+        th {
+            background: #8051b3;
+            color: white;
+            padding: 14px 10px;
+            font-size: 16px;
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 12px 10px;
+            border: 1px solid #a47bd0;
+            font-size: 16px;
+            vertical-align: middle;
+        }
+
+        tr:nth-child(even) {
+            background: #f1eafa;
+        }
+
+        tr:nth-child(odd) {
+            background: white;
+        }
+
+        .job-title {
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        .company-name {
+            margin-top: 15px;
+        }
+
+        .company-logo {
+            width: 55px;
+            height: 45px;
+            object-fit: contain;
+        }
+
+        .skills {
+            line-height: 2;
+        }
+
+        .operations {
+            min-width: 155px;
+        }
+
+        .operations a {
+            display: block;
+            text-decoration: none;
+            font-weight: bold;
+            margin: 8px 0;
+            cursor: pointer;
+        }
+
+        .update-link,
+        .manage-link {
+            color: #8051b3;
+        }
+
+        .delete-link {
+            color: #ed3545;
+        }
+
+        .operations a:hover {
+            text-decoration: underline;
+        }
+
+        .status-active {
+            color: green;
+            font-weight: bold;
+        }
+
+        .status-inactive {
+            color: red;
+            font-weight: bold;
+        }
+
+        .no-jobs {
+            padding: 25px;
+            font-size: 18px;
+            color: #777;
+        }
+
+        @media(max-width: 768px) {
+            h1 {
+                font-size: 27px;
+            }
+
+            .navigation {
+                flex-wrap: wrap;
+                gap: 15px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Manage Posted Job Notifications</h1>
+
+    <p class="subtitle">
+        Admin panel to view, update, and inspect all posted job notifications
+    </p>
+
+    <div class="navigation">
+        <a href="{% url 'open_add_job' %}">POST NEW JOB</a>
+        <a href="{% url 'admin_home' %}">ADMIN DASHBOARD</a>
+        <a href="{% url 'signout' %}" class="logout">Log out</a>
+    </div>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Job Title & Company</th>
+                    <th>Logo</th>
+                    <th>Role & Skills</th>
+                    <th>Location & Type</th>
+                    <th>Experience & Openings</th>
+                    <th>Salary Package</th>
+                    <th>Deadline & Status</th>
+                    <th>Operations</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for j in jobs %}
+                <tr>
+                    <td>
+                        <div class="job-title">{{ j.job_title }}</div>
+                        <div class="company-name">{{ j.company_name }}</div>
+                    </td>
+
+                    <td>
+                        {% if j.company_logo %}
+                            <img src="{{ j.company_logo.url }}" class="company-logo" alt="Company Logo">
+                        {% else %}
+                            No Logo
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        <div>{{ j.job_role }}</div>
+                        <div class="skills">{{ j.required_skills|default:"Not specified" }}</div>
+                    </td>
+
+                    <td>
+                        <div>{{ j.job_location|default:"Not specified" }}</div>
+                        <div style="margin-top: 15px;">
+                            {{ j.get_employement_type_display }}
+                        </div>
+                    </td>
+
+                    <td>
+                        <div>{{ j.experienced_required|default:"Not specified" }}</div>
+                        <div style="margin-top: 15px;">
+                            Openings: {{ j.no_of_openings|default:"Not specified" }}
+                        </div>
+                    </td>
+
+                    <td>
+                        {{ j.salary|default:"Not specified" }}
+                    </td>
+
+                    <td>
+                        <div>
+                            {% if j.application_deadline %}
+                                {{ j.application_deadline|date:"M. d, Y" }}
+                            {% else %}
+                                Not specified
+                            {% endif %}
+                        </div>
+
+                        <div style="margin-top: 15px;">
+                            {% if j.job_status == "Active" or j.job_status == "ACTIVE" %}
+                                <span class="status-active">Active</span>
+                            {% else %}
+                                <span class="status-inactive">Inactive</span>
+                            {% endif %}
+                        </div>
+                    </td>
+
+                    <td class="operations">
+                        <a href="{% url 'open_update_job' j.id %}" class="update-link">
+                            Update Job
+                        </a>
+
+                        <a href="{% url 'open_delete_job' j.id %}" class="delete-link">
+                            Delete Job
+                        </a>
+
+                        <a href="{% url 'manage_company_jobs' j.id %}" class="manage-link">
+                            View/Manage
+                        </a>
+                    </td>
+                </tr>
+
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="no-jobs">
+                        No job notifications have been posted yet.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+</body>
+</html>

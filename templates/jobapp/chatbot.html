@@ -1,0 +1,313 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jobify - Job Assistant</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f5f2fa;
+            color: #302746;
+        }
+
+        .container {
+            max-width: 950px;
+            margin: 35px auto;
+            padding: 20px;
+        }
+
+        .header {
+            background: #493575;
+            color: white;
+            padding: 25px;
+            border-radius: 14px;
+            text-align: center;
+        }
+
+        .header h1 {
+            margin: 0 0 10px;
+        }
+
+        .chat-box {
+            background: white;
+            margin-top: 25px;
+            padding: 25px;
+            border-radius: 14px;
+            box-shadow: 0 3px 15px rgba(0,0,0,0.07);
+        }
+
+        .search-area {
+            display: flex;
+            gap: 10px;
+        }
+
+        .search-area input {
+            flex: 1;
+            padding: 14px;
+            border: 1px solid #d5cce5;
+            border-radius: 8px;
+            font-size: 15px;
+        }
+
+        .search-area button {
+            background: #8051b3;
+            color: white;
+            border: none;
+            padding: 14px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .search-area button:hover {
+            background: #493575;
+        }
+
+        #message {
+            margin-top: 18px;
+            color: #66577c;
+        }
+
+        .section-title {
+            margin-top: 30px;
+            color: #493575;
+        }
+
+        .job-card {
+            border: 1px solid #e5def0;
+            padding: 18px;
+            margin-top: 14px;
+            border-radius: 10px;
+            background: #fff;
+        }
+
+        .job-card h3 {
+            margin: 0 0 10px;
+            color: #493575;
+        }
+
+        .job-card p {
+            margin: 7px 0;
+            line-height: 1.5;
+        }
+
+        .source {
+            display: inline-block;
+            background: #eee7f6;
+            color: #493575;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .apply-link {
+            display: inline-block;
+            margin-top: 10px;
+            background: #8051b3;
+            color: white;
+            text-decoration: none;
+            padding: 9px 16px;
+            border-radius: 6px;
+        }
+
+        .apply-link:hover {
+            background: #493575;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-top: 20px;
+            color: #493575;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        @media (max-width: 600px) {
+            .search-area {
+                flex-direction: column;
+            }
+
+            .search-area button {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <h1>Jobify Job Assistant</h1>
+        <p>Find opportunities from Jobify and Arbeitnow in one place.</p>
+    </div>
+
+    <div class="chat-box">
+
+        <h2>What kind of job are you looking for?</h2>
+
+        <div class="search-area">
+            <input
+                type="text"
+                id="keyword"
+                placeholder="Example: Python, Data Scientist, Chennai..."
+            >
+
+            <button onclick="searchJobs()">Search Jobs</button>
+        </div>
+
+        <div id="message"></div>
+
+        <div id="results"></div>
+
+        <a href="{% url 'jobseeker_home' %}" class="back-link">
+            ← Back to Dashboard
+        </a>
+
+    </div>
+</div>
+
+<script>
+    async function searchJobs() {
+        const keyword = document.getElementById("keyword").value.trim();
+        const message = document.getElementById("message");
+        const results = document.getElementById("results");
+
+        if (keyword.length < 2) {
+            message.textContent = "Please enter at least 2 characters.";
+            results.innerHTML = "";
+            return;
+        }
+
+        message.textContent = "Searching Jobify and Arbeitnow jobs...";
+        results.innerHTML = "";
+
+        const formData = new FormData();
+        formData.append("keyword", keyword);
+
+        const csrfToken = document.cookie
+            .split("; ")
+            .find(row => row.startsWith("csrftoken="))
+            ?.split("=")[1];
+
+        try {
+            const response = await fetch("{% url 'chatbot_search' %}", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": csrfToken || ""
+                },
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                message.textContent = data.error || "Search failed.";
+                return;
+            }
+
+            message.textContent =
+                "Found " + data.total_results + " matching jobs.";
+
+            displayJobs("Jobify Jobs", data.local_jobs);
+            displayJobs("External Arbeitnow Jobs", data.external_jobs);
+
+            if (data.total_results === 0) {
+                message.textContent = "No matching jobs found. Try another keyword.";
+            }
+
+        } catch (error) {
+            message.textContent = "Unable to connect. Please try again.";
+            console.error(error);
+        }
+    }
+
+    function displayJobs(title, jobs) {
+        const results = document.getElementById("results");
+
+        if (!jobs || jobs.length === 0) {
+            return;
+        }
+
+        const heading = document.createElement("h2");
+        heading.className = "section-title";
+        heading.textContent = title;
+        results.appendChild(heading);
+
+        jobs.forEach(job => {
+            const card = document.createElement("div");
+            card.className = "job-card";
+
+            const source = document.createElement("span");
+            source.className = "source";
+            source.textContent = job.source;
+
+            const jobTitle = document.createElement("h3");
+            jobTitle.textContent = job.title || "Job title unavailable";
+
+            const details = document.createElement("div");
+
+            const fields = [
+                ["Company", job.company],
+                ["Location", job.location],
+                ["Employment type", job.employment_type],
+                ["Salary", job.salary],
+                ["Skills", job.skills],
+                ["Description", job.description]
+            ];
+
+            fields.forEach(([label, value]) => {
+                if (value) {
+                    const p = document.createElement("p");
+                    p.textContent = label + ": " + value;
+                    details.appendChild(p);
+                }
+            });
+
+            card.appendChild(source);
+            card.appendChild(jobTitle);
+            card.appendChild(details);
+
+            if (job.apply_link) {
+                try {
+                    const url = new URL(job.apply_link);
+
+                    if (url.protocol === "http:" || url.protocol === "https:") {
+                        const link = document.createElement("a");
+                        link.href = url.href;
+                        link.target = "_blank";
+                        link.rel = "noopener noreferrer";
+                        link.className = "apply-link";
+                        link.textContent = "Apply Now";
+                        card.appendChild(link);
+                    }
+                } catch (error) {
+                    console.warn("Invalid application URL:", job.apply_link);
+                }
+            }
+
+            results.appendChild(card);
+        });
+    }
+
+    document.getElementById("keyword").addEventListener("keydown", function(event) {
+        if (event.key === "Enter") {
+            searchJobs();
+        }
+    });
+</script>
+
+</body>
+</html>
