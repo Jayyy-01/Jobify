@@ -47,6 +47,7 @@ urlpatterns = [
     path('open_saved_jobs/', views.open_saved_jobs, name='open_saved_jobs'),
     path('open_applied_jobs/', views.open_applied_jobs, name='open_applied_jobs'),
     path('open_applications/', views.open_applications, name='open_applications'),
+    path('update_application_status/<int:application_id>/', views.update_application_status, name='update_application_status'),
     path('chatbot_search/', views.chatbot_search, name='chatbot_search'),
     path('chatbot_message/', views.chatbot_message, name='chatbot_message'),
 ]

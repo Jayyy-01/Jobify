@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .models import Job, Customer, SavedJob, JobApplication
+from .models import Job, Customer, SavedJob, JobApplication, ApplicationStatusHistory
 from .chatbot import search_arbeitnow_jobs
 from django.http import JsonResponse
 from django.utils.html import strip_tags
@@ -125,6 +125,7 @@ def signin(request):
 # ==========================================
 
 
+
 def admin_home(request):
     if not request.session.get('customer_id'):
         return redirect('open_signin')
@@ -147,6 +148,31 @@ def admin_home(request):
         username='admin'
     ).count()
 
+    # Application status statistics
+    applied_count = JobApplication.objects.filter(
+        status='APPLIED'
+    ).count()
+
+    under_review_count = JobApplication.objects.filter(
+        status='UNDER_REVIEW'
+    ).count()
+
+    shortlisted_count = JobApplication.objects.filter(
+        status='SHORTLISTED'
+    ).count()
+
+    interview_count = JobApplication.objects.filter(
+        status='INTERVIEW'
+    ).count()
+
+    rejected_count = JobApplication.objects.filter(
+        status='REJECTED'
+    ).count()
+
+    selected_count = JobApplication.objects.filter(
+        status='SELECTED'
+    ).count()
+
     # Recent Jobify postings
     recent_jobs = Job.objects.order_by('-id')[:5]
 
@@ -162,6 +188,15 @@ def admin_home(request):
         'active_jobs': active_jobs,
         'total_applications': total_applications,
         'registered_users': registered_users,
+
+        # Application status counts
+        'applied_count': applied_count,
+        'under_review_count': under_review_count,
+        'shortlisted_count': shortlisted_count,
+        'interview_count': interview_count,
+        'rejected_count': rejected_count,
+        'selected_count': selected_count,
+
         'recent_jobs': recent_jobs,
         'arbeitnow_jobs': arbeitnow_jobs[:8],
         'arbeitnow_total': len(arbeitnow_jobs),
@@ -181,6 +216,8 @@ def open_applications(request):
 
     applications = JobApplication.objects.select_related(
         'customer', 'job'
+    ).prefetch_related(
+        'status_history__changed_by'
     ).order_by('-applied_at')
 
     return render(
@@ -188,6 +225,7 @@ def open_applications(request):
         'jobapp/open_applications.html',
         {'applications': applications}
     )
+
 
 
 def jobseeker_home(request):
@@ -207,14 +245,10 @@ def jobseeker_home(request):
         )
 
     if location:
-        jobs = jobs.filter(
-            job_location__icontains=location
-        )
+        jobs = jobs.filter(job_location__icontains=location)
 
     if skills:
-        jobs = jobs.filter(
-            required_skills__icontains=skills
-        )
+        jobs = jobs.filter(required_skills__icontains=skills)
 
     if experience:
         jobs = jobs.filter(
@@ -222,13 +256,12 @@ def jobseeker_home(request):
         )
 
     if employment_type:
-        jobs = jobs.filter(
-            employement_type=employment_type
-        )
+        jobs = jobs.filter(employement_type=employment_type)
 
     customer = get_logged_customer(request)
 
     saved_job_ids = []
+    applications = JobApplication.objects.none()
 
     if customer:
         saved_job_ids = list(
@@ -236,7 +269,11 @@ def jobseeker_home(request):
             .values_list('job_id', flat=True)
         )
 
-    return render(request, 'jobapp/jobseeker_home.html', {
+        applications = JobApplication.objects.filter(
+            customer=customer
+        ).select_related('job').order_by('-applied_at')
+
+    context = {
         'jobs': jobs,
         'username': request.session.get('username'),
         'saved_job_ids': saved_job_ids,
@@ -245,8 +282,27 @@ def jobseeker_home(request):
         'location': location,
         'skills': skills,
         'experience': experience,
-        'employment_type': employment_type
-    })
+        'employment_type': employment_type,
+
+        # Candidate dashboard statistics
+        'total_applications': applications.count(),
+        'applied_count': applications.filter(status='APPLIED').count(),
+        'under_review_count': applications.filter(status='UNDER_REVIEW').count(),
+        'shortlisted_count': applications.filter(status='SHORTLISTED').count(),
+        'interview_count': applications.filter(status='INTERVIEW').count(),
+        'selected_count': applications.filter(status='SELECTED').count(),
+        'rejected_count': applications.filter(status='REJECTED').count(),
+
+        # Recent applications
+        'recent_applications': applications[:5],
+    }
+
+    return render(
+        request,
+        'jobapp/jobseeker_home.html',
+        context
+    )
+
 
 
 def signout(request):
@@ -518,6 +574,7 @@ def open_view_job(request, job_id):
     customer = get_logged_customer(request)
 
     is_saved = False
+    application = None
 
     if customer:
         is_saved = SavedJob.objects.filter(
@@ -525,9 +582,17 @@ def open_view_job(request, job_id):
             job=job
         ).exists()
 
+        application = JobApplication.objects.filter(
+            customer=customer,
+            job=job
+        ).prefetch_related(
+            'status_history__changed_by'
+        ).first()
+
     return render(request, 'jobapp/job_details.html', {
         'job': job,
-        'is_saved': is_saved
+        'is_saved': is_saved,
+        'application': application
     })
 
 
@@ -667,130 +732,12 @@ def open_applied_jobs(request):
         messages.error(request, 'Please sign in first.')
         return redirect('open_signin')
 
-    applications = JobApplication.objects.filter(
-        customer=customer
-    ).select_related('job').order_by('-applied_at')
+    applications = JobApplication.objects.filter(customer=customer).select_related('job').prefetch_related('status_history__changed_by').order_by('-applied_at')
+
 
     return render(request, 'jobapp/applied_jobs.html', {
         'applications': applications,
         'username': customer.username
-    })
-
-
-
-@require_POST
-def chatbot_search(request):
-    if not request.session.get('customer_id'):
-        return JsonResponse(
-            {'error': 'Please sign in to search for jobs.'},
-            status=401
-        )
-
-    customer = get_logged_customer(request)
-
-    if not customer:
-        return JsonResponse(
-            {'error': 'Invalid session. Please sign in again.'},
-            status=401
-        )
-
-    keyword = request.POST.get('keyword', '').strip()
-
-    if len(keyword) < 2:
-        return JsonResponse(
-            {'error': 'Please enter at least 2 characters.'},
-            status=400
-        )
-
-    # Search Jobify database.
-    local_jobs = Job.objects.filter(
-        Q(job_title__icontains=keyword) |
-        Q(company_name__icontains=keyword) |
-        Q(job_role__icontains=keyword) |
-        Q(job_location__icontains=keyword) |
-        Q(required_skills__icontains=keyword) |
-        Q(job_description__icontains=keyword)
-    ).order_by('-id')[:20]
-
-    local_results = []
-
-    for job in local_jobs:
-        is_active = check_job_active(job)
-
-        local_results.append({
-            'source': 'Jobify',
-            'title': job.job_title,
-            'company': job.company_name,
-            'location': job.job_location,
-            'employment_type': job.get_employement_type_display(),
-            'salary': str(job.salary),
-            'skills': job.required_skills,
-            'description': strip_tags(
-                job.job_description or ''
-            )[:500],
-            'apply_link': job.apply_link,
-            'status': 'Active' if is_active else 'Inactive',
-            'experience': job.experienced_required,
-            'deadline': str(job.application_deadline or '')
-        })
-
-    # Search cached external Arbeitnow jobs.
-    external_results = []
-    seen_urls = set()
-
-    external_jobs = search_arbeitnow_jobs('')
-    search_keyword = keyword.lower()
-
-    for job in external_jobs:
-        searchable_text = ' '.join([
-            job.get('title', ''),
-            job.get('company_name', ''),
-            job.get('location', ''),
-            ' '.join(job.get('tags', [])),
-            ' '.join(job.get('job_types', [])),
-            strip_tags(job.get('description', ''))
-        ]).lower()
-
-        if search_keyword not in searchable_text:
-            continue
-
-        url = job.get('url', '')
-
-        if url and url in seen_urls:
-            continue
-
-        if url:
-            seen_urls.add(url)
-
-        external_results.append({
-            'source': 'Arbeitnow',
-            'title': job.get('title', ''),
-            'company': job.get('company_name', ''),
-            'location': job.get('location', ''),
-            'employment_type': ', '.join(
-                job.get('job_types', [])
-            ),
-            'salary': '',
-            'skills': ', '.join(job.get('tags', [])),
-            'description': strip_tags(
-                job.get('description', '')
-            )[:500],
-            'apply_link': url,
-            'status': 'Unverified',
-            'experience': 'Not specified',
-            'deadline': 'Not specified'
-        })
-
-        if len(external_results) >= 20:
-            break
-
-    return JsonResponse({
-        'keyword': keyword,
-        'local_jobs': local_results,
-        'external_jobs': external_results,
-        'total_results': (
-            len(local_results) + len(external_results)
-        )
     })
 
 
@@ -1091,3 +1038,54 @@ Instructions:
         return JsonResponse({
             'error': 'Sorry, the chatbot could not process your message. Please try again.'
         }, status=500)
+
+
+@require_POST
+def update_application_status(request, application_id):
+
+    if not request.session.get('customer_id'):
+        return redirect('open_signin')
+
+    admin = get_logged_customer(request)
+
+    if not admin or admin.username != 'admin':
+        return redirect('open_signin')
+
+    application = get_object_or_404(
+        JobApplication,
+        id=application_id
+    )
+
+    new_status = request.POST.get('status', '').strip().upper()
+    note = request.POST.get('note', '').strip()
+
+    valid_statuses = dict(JobApplication.STATUS)
+
+    if new_status not in valid_statuses:
+        messages.error(request, 'Invalid application status.')
+        return redirect('open_applications')
+
+    old_status = application.status
+
+    if old_status == new_status:
+        messages.info(request, 'Application already has this status.')
+        return redirect('open_applications')
+
+    application.status = new_status
+    application.save(update_fields=['status'])
+
+    ApplicationStatusHistory.objects.create(
+        application=application,
+        old_status=old_status,
+        new_status=new_status,
+        changed_by=admin,
+        note=note
+    )
+
+    messages.success(
+        request,
+        'Application status updated successfully!'
+    )
+
+    return redirect('open_applications')
+

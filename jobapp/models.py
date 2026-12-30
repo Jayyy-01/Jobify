@@ -107,12 +107,16 @@ class SavedJob(models.Model):
         return f"{self.customer.username} - {self.job.job_title}"
 
 
+
 class JobApplication(models.Model):
 
     STATUS = [
-        ('PENDING', 'Pending'),
-        ('ACCEPTED', 'Accepted'),
+        ('APPLIED', 'Applied'),
+        ('UNDER_REVIEW', 'Under Review'),
+        ('SHORTLISTED', 'Shortlisted'),
+        ('INTERVIEW', 'Interview'),
         ('REJECTED', 'Rejected'),
+        ('SELECTED', 'Selected'),
     ]
 
     customer = models.ForeignKey(
@@ -132,7 +136,7 @@ class JobApplication(models.Model):
     status = models.CharField(
         max_length=20,
         choices=STATUS,
-        default='PENDING'
+        default='APPLIED'
     )
 
     class Meta:
@@ -141,3 +145,43 @@ class JobApplication(models.Model):
 
     def __str__(self):
         return f"{self.customer.username} - {self.job.job_title}"
+
+
+class ApplicationStatusHistory(models.Model):
+
+    application = models.ForeignKey(
+        JobApplication,
+        on_delete=models.CASCADE,
+        related_name='status_history'
+    )
+
+    old_status = models.CharField(
+        max_length=20,
+        blank=True
+    )
+
+    new_status = models.CharField(
+        max_length=20,
+        choices=JobApplication.STATUS
+    )
+
+    changed_by = models.ForeignKey(
+        Customer,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='application_status_updates'
+    )
+
+    note = models.TextField(blank=True)
+
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['changed_at']
+
+    def __str__(self):
+        return (
+            f"{self.application} - "
+            f"{self.new_status}"
+        )
